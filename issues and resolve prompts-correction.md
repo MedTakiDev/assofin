@@ -74,7 +74,7 @@
 | [OPS-01](#ops-01) | 🟡 PARTIAL | Back-end CI (step 5) done in `89b6016`, first run on GitHub green. Front-end CI moved to OPS-02. Steps 1, 2, 4, 6 and 7 still open. |
 | [LOG-01](#log-01) | ⬜ OPEN | Still open. Some facts below are out of date. |
 | [TST-01](#tst-01) | 🟡 PARTIAL | Backend foundation exists: 87 tests. Frontend specs are still CLI stubs. |
-| [HYG-01](#hyg-01) | 🟡 PARTIAL | Some items disappeared with Phase 1. Most remain. |
+| [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done (2026-12-13, not yet committed): dead code, `assert`, login returns 200. Front end and Spotless in the build remain. |
 | [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
 | [FE-02](#fe-02) | ⬜ OPEN | Still open. The `strict` flag is missing from `tsconfig.json`. |
 | [FE-03](#fe-03) | ⬜ OPEN | Still open. |
@@ -1565,6 +1565,8 @@ Consolidate Docker Compose:
 
 **Correction:** still open: `MailService.FROM`, the CORS placeholder domain, and the `/api/v1/` trailing slash. `exposed-headers: Authorization` is stale because the app uses cookies; replace it with `X-Request-Id` in [LOG-01](#log-01).
 
+> **Out of date (2026-12-13):** the correction above was written before `10a38c5`. All three items it lists are fixed, and `exposed-headers: Authorization` is gone. Re-checked against the code at `e36c0a2`: no `avaodessey`, "Avalon Odyssey", `your-production-domain` or `/api/v1/` outside the `.md` files. **CFG-04 is closed.** Its mail leftovers stay in [BUG-06](#bug-06), whose step 6 already covers the missing `confirm-email` template. The dead activation-mail code (`TODO` and commented `activationCode` in `MailService`, `activate_account.html`) is cleaned up by [HYG-01](#hyg-01).
+
 **State and decisions (2026-11-08).** Checked against the code at `9207672`. Key fact: **nothing calls `MailService` any more**, because registration was removed, so the activation email, its template and `EmailTemplateName` are unused today.
 
 | Item | State |
@@ -1892,7 +1894,7 @@ Make `./mvnw verify` and `npm test -- --watch=false` both pass in CI.
 <a id="hyg-01"></a>
 ### HYG-01 🔵 Code hygiene
 
-> **🟡 PARTIAL** · Some items disappeared with Phase 1. Most remain.
+> **🟡 PARTIAL** · **Back end done (2026-12-13).** Commented-out LDAP login (with its password print), old token-in-body login and `GET /users/{id}` deleted; `assert user != null` replaced by an explicit principal check; login returns **200** without the redundant `@ResponseStatus` (tests updated); unused `findByUsernameIgnoreCase` removed; commented-out code in `SecurityConfig` / `SecurityBeansConfig` removed, including `setHideUserNotFoundExceptions(false)` (account enumeration); stale comments fixed; `MailService` tagged `TODO(BUG-06)`. `./mvnw clean verify`: 105 tests pass. **Kept on purpose:** `exceptionDec` (renaming it changes the API, [ERR-01](#err-01)), LDAP fields on `User` ([ARC-04](#arc-04)), `UserService.saveUser` ([step 1.6](#phase-1-6)), `activate_account.html` ([BUG-06](#bug-06): removing it leaves `templates/` empty and Thymeleaf warns at startup). **Still open:** the front-end items (stage B6) and binding Spotless to the build (own commit, it reformats every file).
 
 **Correction:** gone: unused `userService` in the controller, `RegistrationResponseDTO`. Still there: the LDAP block, `assert user != null`, `@ResponseStatus` + `ResponseEntity`, login returning 202, `findByUsernameIgnoreCase`, `TempTokenResponse`, the `title` signal. Step 3's "register 202" no longer applies. Changing login to 200 means updating the tests that expect 202.
 
