@@ -21,6 +21,4 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** True when at least one user holds the role with this name (e.g. {@code "ADMIN"}). */
     boolean existsByRole_Name(String roleName);
 
-    Optional<User> findByUsernameIgnoreCase(String username);
-
 }

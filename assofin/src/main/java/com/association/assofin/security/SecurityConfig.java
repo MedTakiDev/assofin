@@ -41,7 +41,6 @@ public class SecurityConfig {
     };
 
     private final JwtAuthenticationFilter jwtAuthFilter;
-    //private final AuthenticationProvider authenticationProvider;
     private final AuthenticationManager authenticationManager;
 
     private final CorsProperties corsProperties;
@@ -84,9 +83,8 @@ public class SecurityConfig {
                 // ---------------------------------------------------------
                 .sessionManagement((session) -> session.sessionCreationPolicy(STATELESS))
                 // ---------------------------------------------------------
-                // AUTHENTICATION MANAGER
+                // AUTHENTICATION MANAGER (built in SecurityBeansConfig)
                 // ---------------------------------------------------------
-                //.authenticationProvider(authenticationProvider)//we can use the AuthenticationManager Bean in the bottom to avoid hard coded authentication provider wiring
                 .authenticationManager(authenticationManager)
                 // ---------------------------------------------------------
                 // APPEND JWT FILTER
@@ -104,10 +102,10 @@ public class SecurityConfig {
         // Allow HTTP Methods
         configuration.setAllowedMethods(corsProperties.allowedMethods());
 
-        // Allow headers (Authorization, Content-Type, etc.)
+        // Allowed request headers. No Authorization: the JWT travels only in the HttpOnly cookie
         configuration.setAllowedHeaders(corsProperties.allowedHeaders());
 
-        // Expose headers to Angular if needed
+        // Response headers the front end may read (empty until LOG-01 adds X-Request-Id)
         configuration.setExposedHeaders(corsProperties.exposedHeaders());
 
         // How long the browser may cache a preflight response (was configured but never applied)

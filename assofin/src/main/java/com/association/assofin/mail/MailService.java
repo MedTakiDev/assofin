@@ -21,14 +21,14 @@ public class MailService {
     private final SpringTemplateEngine templateEngine;
     private final MailProperties mailProperties;
 
-    //TODO on MailService.sendAccountActivationEmail saying it's unused since 1.4 and will be reused for "account created" or password-reset emails.
+    // TODO(BUG-06): unused since self-registration was removed. Rework it (name, template, subject,
+    // async sending) when an invitation or password-reset email is added.
     @Async
     public void sendAccountActivationEmail(
             String to,
             String username,
             EmailTemplateName emailTemplateName,
             String confirmationURL,
-            /*activationCode used in case we send an activation account code to the user email*/
             String subject) {
         String templateName;
         if (emailTemplateName == null) {
@@ -47,7 +47,6 @@ public class MailService {
             Map<String, Object> props = new HashMap<>();
             props.put("username", username);
             props.put("confirmation_url", confirmationURL);
-            //props.put("activation_code", activationCode);
             Context context = new Context();
             context.setVariables(props);
             helper.setFrom(mailProperties.from());

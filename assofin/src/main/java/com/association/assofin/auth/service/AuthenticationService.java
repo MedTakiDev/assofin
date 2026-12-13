@@ -25,9 +25,11 @@ public class AuthenticationService {
                         authenticationRequest.password()
                 )
         );
+        // Explicit check instead of `assert`, which the JVM skips unless started with -ea.
+        if (!(auth.getPrincipal() instanceof User user)) {
+            throw new IllegalStateException("Authentication returned an unexpected principal type");
+        }
         Map<String, Object> claims = new HashMap<>();
-        var user = (User) auth.getPrincipal();
-        assert user != null;
         claims.put("fullname", user.getFirstname() + " " + user.getLastname());
         var jwtToken = jwtService.generateToken(claims, user);
         return AuthenticationResponseDTO.builder()

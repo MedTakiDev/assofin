@@ -45,7 +45,7 @@ public class User implements UserDetails {
     @ManyToOne(fetch = FetchType.LAZY)
     private Role role;
 
-    //    the bottom lines are related to logging @EntityListeners(AuditingEntityListener.class)
+    // Filled by JPA auditing (@EntityListeners(AuditingEntityListener.class) on this class)
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private LocalDate createdDate;
@@ -57,9 +57,9 @@ public class User implements UserDetails {
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         List<GrantedAuthority> authorities = new ArrayList<>();
-        // Add role (with ROLE_ prefix) to enable using hasRole and spring will detect this GrantedAuthority as a role
+        // The role, prefixed with ROLE_ once, so hasRole("ADMIN") works
         authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
-        // Add permissions by default enable using has hasAuthority
+        // One authority per permission, for hasAuthority("role::read") and the like
         authorities.addAll(
                 role.getRolePermissions().stream()
                         .map(rolePermission -> new SimpleGrantedAuthority(rolePermission.getPermission().getName()))

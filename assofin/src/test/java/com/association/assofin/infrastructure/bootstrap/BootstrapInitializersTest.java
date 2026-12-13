@@ -115,7 +115,7 @@ class BootstrapInitializersTest {
                         .content("""
                                 {"email": "%s", "password": "%s"}
                                 """.formatted(ADMIN_EMAIL, ADMIN_PASSWORD)))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andReturn().getResponse().getCookie(authCookieProperties.name());
 
         assertThat(token).isNotNull();

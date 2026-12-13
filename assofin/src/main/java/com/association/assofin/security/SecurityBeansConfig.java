@@ -14,7 +14,7 @@ import java.util.List;
 
 @Configuration
 @RequiredArgsConstructor
-//this class contains the main authentication pieces (authentication manager , dao authentication provider,  password encoder)
+/** The authentication pieces: authentication manager, DAO authentication provider and password encoder. */
 public class SecurityBeansConfig {
 
     @Bean
@@ -22,16 +22,13 @@ public class SecurityBeansConfig {
         return new ProviderManager(List.of(daoAuthenticationProvider));
     }
 
-    @Bean // create the dao authentication provider
+    @Bean
     public DaoAuthenticationProvider daoAuthenticationProvider(
             UserDetailsService userDetailsService,
             PasswordEncoder passwordEncoder
     ) {
-        // Use constructor injection (recommended in Spring Boot 4)
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
-        // Optional additional settings:
-        // provider.setHideUserNotFoundExceptions(false);
         return provider;
     }
 
