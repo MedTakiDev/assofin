@@ -1,11 +1,11 @@
 package com.association.assofin.config;
 
 import com.association.assofin.TestcontainersConfiguration;
-import com.association.assofin.mail.MailProperties;
-import com.association.assofin.security.ApiDocsProperties;
-import com.association.assofin.security.CorsProperties;
-import com.association.assofin.security.cookie.AuthCookieProperties;
-import com.association.assofin.security.jwt.JwtProperties;
+import com.association.assofin.shared.mail.MailProperties;
+import com.association.assofin.shared.security.ApiDocsProperties;
+import com.association.assofin.shared.security.CorsProperties;
+import com.association.assofin.shared.security.cookie.AuthCookieProperties;
+import com.association.assofin.shared.security.jwt.JwtProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,12 +1,9 @@
 package com.association.assofin.permission.entity;
 
-import com.association.assofin.role.entity.RolePermission;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 @Builder
 @Getter
@@ -22,10 +19,8 @@ public class Permission {
     @Column(nullable = false, unique = true)
     private String name;
 
-    @Builder.Default
-    @Setter(AccessLevel.NONE)   // force callers through the helper methods
-    @OneToMany(mappedBy = "permission", cascade = CascadeType.ALL, orphanRemoval = true)
-    private Set<RolePermission> rolePermissions = new HashSet<>();
+    // No back-reference to RolePermission: nothing reads it, and it made permission depend on role
+    // (a package cycle). Grants are reached from the Role side.
 
     @Override
     public boolean equals(Object o) {

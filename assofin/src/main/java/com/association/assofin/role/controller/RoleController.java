@@ -16,7 +16,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("role")
+@RequestMapping("roles")
 @RequiredArgsConstructor
 @Tag(name = "role")
 public class RoleController {

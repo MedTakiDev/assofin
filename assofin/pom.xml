@@ -31,6 +31,7 @@
         <spotless.version>3.11.0</spotless.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
         <extra-enforcer-rules.version>1.12.1</extra-enforcer-rules.version>
+        <archunit.version>1.5.1</archunit.version>
     </properties>
     <dependencies>
         <dependency>
@@ -95,6 +96,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Architecture rules (package layout, layering, no cycles) checked as unit tests -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
 

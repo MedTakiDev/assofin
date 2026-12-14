@@ -2,7 +2,7 @@ package com.association.assofin.auth.service;
 
 import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
 import com.association.assofin.auth.dto.response.AuthenticationResponseDTO;
-import com.association.assofin.security.jwt.JwtService;
+import com.association.assofin.shared.security.jwt.JwtService;
 import com.association.assofin.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;

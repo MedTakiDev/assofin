@@ -2,7 +2,7 @@ package com.association.assofin.role.service;
 
 import com.association.assofin.permission.entity.Permission;
 import com.association.assofin.permission.service.PermissionService;
-import com.association.assofin.role.dto.mapper.RoleMapper;
+import com.association.assofin.role.mapper.RoleMapper;
 import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
 import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.dto.request.UpdateRoleRequestDTO;

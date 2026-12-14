@@ -3,7 +3,7 @@ package com.association.assofin.auth.controller;
 import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
 import com.association.assofin.auth.dto.response.AuthenticationResponseDTO;
 import com.association.assofin.auth.service.AuthenticationService;
-import com.association.assofin.security.cookie.AuthCookieService;
+import com.association.assofin.shared.security.cookie.AuthCookieService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
