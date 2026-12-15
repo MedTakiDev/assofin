@@ -10,8 +10,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) | A2 | `6d4f8de`, `b61269c` | ✅ back end done; front end in stage B6 |
 | [PER-02](#per-02-entity-modelling) | A3 | `166271b` | ✅ DONE |
 | [BUG-01 improvements](#bug-01-improvements-auditableentity-instant-times-and-authors) | A3 | `bbbeda6` | ✅ DONE |
+| [ARC-04](#arc-04-user-entity-cleanup-email-and-password-policy) | A3 | `bed3daf` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 → PER-01 (Flyway) → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -548,3 +549,118 @@ Tests aren't affected (`create-drop`). From PER-01 on, Flyway handles changes li
 ### What's next
 
 ARC-04: remove the LDAP fields (`username`, `domainName`) from `User`. It's the last schema change before the Flyway baseline (PER-01).
+
+---
+
+## ARC-04: User entity cleanup, email and password policy
+
+> Stage A3 of the back-end plan (section 8), the third persistence step. Done in `bed3daf` (2026-12-15). 16 files, +371 / −58 lines. Full build: 161 tests pass (139 before + 22 new), then the formatting check.
+
+### The problem
+
+`User` still carried traces of an LDAP login that was planned but never built, and the rules around logging in weren't consistent:
+
+| Problem | Where | What could go wrong |
+|---|---|---|
+| `username` held `"first last"` | `User`, filled by `UserService` and `AdminUserInitializer` | Spring Security's `getUsername()` returns the **email**, so the class had two different "usernames". The field wasn't unique and nothing read it. It invited someone to log in with it |
+| `domainName`, `birthDate` | `User` | Never set, never read. Columns in the database with no purpose |
+| Email not normalized | everywhere | `John@x.org` and `john@x.org` could become two accounts, and a user who typed their email with a capital letter couldn't log in |
+| Two password policies | `CreateUserRequestDTO` (min 8), `BootstrapAdminProperties` (12 to 128) | Weaker passwords for normal users than for the admin, for no reason. And 128 characters is more than BCrypt accepts (see below) |
+| `@Size(min = 8)` on the **login** request | `AuthenticationRequestDTO` | It tells an attacker the minimum length, and the day the policy goes up to 12, every user with a 10-character password would get a 400 at login instead of being able to sign in |
+| A plain `BCryptPasswordEncoder` | `SecurityBeansConfig` | Hashes have no label saying which algorithm made them. Moving to Argon2 one day would make every existing hash unreadable |
+| `@NotEmpty` + `@NotNull` on the same field | both request DTOs | Redundant (`@NotEmpty` already rejects `null`), and both still accept a name made only of spaces |
+
+### Why now, and before Flyway
+
+Removing three columns and making `email` required and unique are schema changes. Doing them before PER-01 means the Flyway baseline describes the final `users` table, with no follow-up migration.
+
+### The commit, explained point by point
+
+#### 1. "User: remove username, domainName and birthDate (unused LDAP leftovers)"
+
+- The three fields are gone from the entity, and `username` is gone from the builder. `UserService` and `AdminUserInitializer` no longer build `"first last"`.
+- **Nothing outside the entity used them.** `UserProfileResponseDTO` returns id, names, email and role only, and the front end never read these fields. So there's no API change.
+- **Why not keep them "just in case".** A boilerplate is copied into new projects. Unused fields are copied too, and someone eventually fills them with meaning nobody agreed on. If a project ever needs LDAP, it will need its own design (and probably a separate table for external identities), not these three columns.
+- **No `displayName` and no ADR.** The prompt suggested a `displayName` instead of `username`, and an ADR (architecture decision record) for LDAP. Nothing would use a display name today, and the feature freeze forbids new fields without a need. There's no LDAP plan to write down. The commented LDAP code was already removed in HYG-01.
+
+#### 2. "Email is the login identifier, stored normalized"
+
+```java
+public static String normalizeEmail(String email) {
+    return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+}
+```
+
+- **One place decides** when two emails are the same account: surrounding spaces removed, letters lower-cased. It lives on `User`, because "what identifies a user" is part of the user model.
+- **Stored normalized.** The `User` constructor applies it, so no code path can save `John@X.org`.
+- **Normalized before every lookup.** Saving normalized isn't enough: a lookup with `John@X.org` would still miss. So `UserDetailsServiceImpl` (login), the duplicate check in `UserService`, the profile lookup and `BootstrapAdminProperties` all normalize first. `BootstrapInitializersTest` logs in as `"  ADMIN@Test.Local "` and gets 200.
+- **`Locale.ROOT`.** Lower-casing depends on the language: in Turkish, `I` becomes a dotless `ı`. `Locale.ROOT` gives the same result on every server.
+- **Why not lower-case the part before `@` differently.** Strictly, the part before the `@` may be case-sensitive, but in practice no provider treats it that way, and treating `John@` and `john@` as two people causes far more problems than it solves.
+- **In the database:** `email` is `NOT NULL`, at most 320 characters (the maximum length of an email address), with the named unique constraint `uk_users_email`. The prompt suggested a unique index on `lower(email)`. Because the stored value is always lower-case already, a plain unique constraint gives the same guarantee. The Flyway baseline can add `CHECK (email = lower(email))` so the database enforces it even for raw SQL.
+- `password` is also `NOT NULL` now: an account without a password hash makes no sense.
+
+#### 3. "One password policy, @ValidPassword: at least 12 characters, at most 72 UTF-8 bytes"
+
+- **Where it lives:** `shared/security/password`: the annotation `@ValidPassword`, the limits in `PasswordPolicy`, and `PasswordPolicyValidator`. Shared, because both the `user` feature and the `bootstrap` code use it.
+- **Why 12 characters.** It's the minimum OWASP recommends when there's no second factor. It was already the admin's rule; now everyone has it.
+- **Why "72 bytes" and not "72 characters".** BCrypt only reads the first 72 **bytes** of a password. Recent Spring Security versions refuse to hash anything longer, which would surface as a 500 when creating a user. Bytes and characters differ: `é` is 2 bytes in UTF-8, an emoji is 4. So the rule counts the UTF-8 bytes. `PasswordPolicyTest` checks that 18 emoji (72 bytes) pass and 20 (80 bytes) fail.
+- **The minimum counts characters, not Java `char`s.** An emoji is two Java `char`s but one character to the user. The test checks that 11 emoji are refused even though that's 22 `char`s.
+- **Where it applies:** every place a password is **set**: `CreateUserRequestDTO` (was min 8) and `BootstrapAdminProperties` (was 12 to 128, beyond what BCrypt accepts). The admin keeps its own message that names the `ADMIN_PASSWORD` env var.
+- **The password is never in a message.** The validator only returns true or false; the existing `AdminUserInitializerTest` still checks that a rejected password never appears in the error.
+- **No strength check (zxcvbn or Passay).** It would reject `aaaaaaaaaaaa`, but it adds a dependency and a policy decision (which score, which language lists). Left for later.
+
+#### 4. "Login request only checks @NotBlank"
+
+```java
+public record AuthenticationRequestDTO(
+        @NotBlank(message = "Email is mandatory") String email,
+        @NotBlank(message = "Password is mandatory") String password) {}
+```
+
+- **Login checks the password, not the policy.** The policy applies when a password is set. Checking it at login reveals it to anyone and locks out users whose password was valid under an older policy.
+- **`@Email` was removed too.** A malformed email can't match any account, so it simply fails with 401 like any wrong email. A separate 400 would tell an attacker which part was wrong.
+- **An overlong password is a plain 401.** `BootstrapInitializersTest` sends a 200-character password and checks that the result is 401, not a 500 from BCrypt.
+
+#### 5. "DelegatingPasswordEncoder: new hashes are {bcrypt}-prefixed"
+
+```java
+DelegatingPasswordEncoder encoder =
+        (DelegatingPasswordEncoder) PasswordEncoderFactories.createDelegatingPasswordEncoder();
+encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
+```
+
+- **What it does.** Each hash starts with the name of its algorithm: `{bcrypt}$2a$10$…`. When checking a password, the encoder reads the prefix and uses the matching algorithm. New passwords are hashed with the current default (BCrypt).
+- **Why it matters.** The day the project moves to Argon2, new passwords get `{argon2}…`, and old `{bcrypt}` hashes keep working. Without prefixes, the change would lock every user out.
+- **Hashes written before this change.** They have no prefix. `setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder())` tells the encoder to check unprefixed hashes as BCrypt, so existing accounts keep working. `PasswordPolicyTest` checks this with an old-style hash.
+
+#### 6. "DTOs: @NotEmpty + @NotNull replaced by @NotBlank"
+
+`@NotBlank` rejects `null`, an empty string and a string of only spaces. It replaces both annotations in one, and a first name of `" "` is now refused. `RequestValidationTest` checks it.
+
+#### 7. The tests
+
+| Test | Type | What it proves |
+|---|---|---|
+| `PasswordPolicyTest` (12 tests) | Unit | 12 characters to 72 bytes; the byte limit with emoji; the character minimum with emoji; `null` left to `@NotBlank`; new hashes start with `{bcrypt}$2`; old unprefixed hashes still match |
+| `UserTest` (3 tests) | Unit | The email is stored normalized and is what `getUsername()` returns; `normalizeEmail` handles `null`; a new account is never locked |
+| `RequestValidationTest` (3 tests) | Unit, real Bean Validation | Creating a user applies the policy (too short, 73 bytes, valid); blank names are refused; login accepts any non-blank email and password |
+| `UserPersistenceTest` (2 tests) | Spring Boot + Postgres | The three LDAP columns are gone; `email` is `NOT NULL` with `uk_users_email` |
+| `BootstrapInitializersTest` (+2, 1 changed) | Spring Boot + Postgres | Login works with different case and surrounding spaces; a 200-character password gives 401; the admin's hash starts with `{bcrypt}$2` |
+
+### Decisions
+
+- **Normalization lives on `User`**, not in a separate `Email` value object. A value object would be cleaner in theory, but it would change every DTO, repository method and mapper that uses a `String` email, which is too much for the feature freeze. One static method gives one rule with a tiny change.
+- **Plain unique constraint instead of a `lower(email)` index**, because the stored value is already normalized (see point 2).
+- **`@Email` stays on `CreateUserRequestDTO`**, where it belongs: an address being stored should be valid. Only the login dropped it.
+
+### ⚠️ What you must do locally
+
+`ddl-auto: update` leaves the removed columns in place and can't add `NOT NULL` or unique constraints to tables that already have data. Recreate the dev database:
+
+```bash
+docker compose down -v
+```
+
+### What's next
+
+PER-01: Flyway. All three schema changes of A3 are now done (PER-02, BUG-01 improvements, ARC-04), so `V1__init_schema.sql` can describe the final schema, and `ddl-auto` becomes `validate` everywhere.
