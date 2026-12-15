@@ -1,9 +1,8 @@
 package com.association.assofin.permission.entity;
 
 import jakarta.persistence.*;
-import lombok.*;
-
 import java.util.Objects;
+import lombok.*;
 
 @Builder
 @Getter
@@ -16,6 +15,7 @@ public class Permission {
     @Id
     @GeneratedValue
     private Long id;
+
     @Column(nullable = false, unique = true)
     private String name;
 

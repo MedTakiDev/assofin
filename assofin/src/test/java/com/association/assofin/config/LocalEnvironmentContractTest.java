@@ -1,13 +1,8 @@
 package com.association.assofin.config;
 
-import com.association.assofin.TestcontainersConfiguration;
-import org.junit.jupiter.api.Test;
-import org.springframework.core.env.EnumerablePropertySource;
-import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.association.assofin.TestcontainersConfiguration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,8 +13,12 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 
 /**
  * Guards the local environment setup. Plain unit test: it only reads files.
@@ -57,7 +56,8 @@ class LocalEnvironmentContractTest {
         for (String file : List.of("application-dev.yml", "application-prod.yml")) {
             assertThat(load(file).keySet())
                     .as(file)
-                    .noneMatch(key -> key.startsWith("spring.profiles.active") || key.startsWith("spring.profiles.default"));
+                    .noneMatch(key ->
+                            key.startsWith("spring.profiles.active") || key.startsWith("spring.profiles.default"));
         }
     }
 
@@ -88,7 +88,9 @@ class LocalEnvironmentContractTest {
     @Test
     void theExampleFileFollowsTheFormatRules() throws IOException {
         // A value with a trailing "# comment" would reach Spring as part of the value.
-        assertThat(exampleLines()).isNotEmpty().allMatch(line -> VALID_LINE.matcher(line).matches());
+        assertThat(exampleLines())
+                .isNotEmpty()
+                .allMatch(line -> VALID_LINE.matcher(line).matches());
     }
 
     @Test

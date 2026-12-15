@@ -2,25 +2,24 @@ package com.association.assofin.role.service;
 
 import com.association.assofin.permission.entity.Permission;
 import com.association.assofin.permission.service.PermissionService;
-import com.association.assofin.role.mapper.RoleMapper;
 import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
 import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.dto.request.UpdateRoleRequestDTO;
 import com.association.assofin.role.dto.response.RolePageResponseDTO;
 import com.association.assofin.role.dto.response.RoleResponseDTO;
 import com.association.assofin.role.entity.Role;
+import com.association.assofin.role.mapper.RoleMapper;
 import com.association.assofin.role.repository.RoleRepository;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.HashSet;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -32,20 +31,23 @@ public class RoleService {
 
     @Transactional(readOnly = true)
     public Role findByName(String name) {
-        return roleRepository.findByName(name).orElseThrow(() -> new EntityNotFoundException("Role with name " + name + " not found"));
+        return roleRepository
+                .findByName(name)
+                .orElseThrow(() -> new EntityNotFoundException("Role with name " + name + " not found"));
     }
 
     @Transactional(readOnly = true)
     public Role findById(long id) {
-        return roleRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Role with id: " + id + " not found"));
+        return roleRepository
+                .findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Role with id: " + id + " not found"));
     }
 
     @Transactional(readOnly = true)
     public RolePageResponseDTO findRolesPage(RolePageRequestDTO request) {
         Pageable pageable = PageRequest.of(request.page(), request.size(), Sort.by("id"));
-        return roleMapper.toPageDto(roleRepository.findAll(pageable));   // mapper runs inside the tx
+        return roleMapper.toPageDto(roleRepository.findAll(pageable)); // mapper runs inside the tx
     }
-
 
     @Transactional
     public RoleResponseDTO save(CreateRoleRequestDTO request) {
@@ -60,10 +62,10 @@ public class RoleService {
         return roleMapper.toDto(roleRepository.save(role));
     }
 
-
     @Transactional
     public RoleResponseDTO updateRole(Long id, UpdateRoleRequestDTO request) {
-        Role role = roleRepository.findByIdWithRolePermissions(id)
+        Role role = roleRepository
+                .findByIdWithRolePermissions(id)
                 .orElseThrow(() -> new EntityNotFoundException("Role not found with ID: " + id));
 
         if (request.name() != null && !request.name().isBlank()) {
@@ -78,7 +80,7 @@ public class RoleService {
             role.replacePermissions(resolvePermissions(request.permissions()));
         }
 
-        return roleMapper.toDto(role);   // managed entity, flushed at commit
+        return roleMapper.toDto(role); // managed entity, flushed at commit
     }
 
     private Set<Permission> resolvePermissions(Set<String> requestedNames) {

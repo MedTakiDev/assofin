@@ -1,5 +1,7 @@
 package com.association.assofin.shared.security;
 
+import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
+
 import com.association.assofin.shared.security.handlers.RestAccessDeniedHandler;
 import com.association.assofin.shared.security.handlers.RestAuthenticationEntryPoint;
 import com.association.assofin.shared.security.jwt.JwtAuthenticationFilter;
@@ -18,8 +20,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
-
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
@@ -27,17 +27,11 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 public class SecurityConfig {
 
     /** Exact paths, never wildcards, so a future endpoint cannot become public by accident. */
-    private static final String[] PUBLIC_ENDPOINTS = {
-            "/auth/login",
-            "/auth/logout"
-    };
+    private static final String[] PUBLIC_ENDPOINTS = {"/auth/login", "/auth/logout"};
 
     /** Public only when {@link ApiDocsProperties#exposeApiDocs()} is true. */
     private static final String[] API_DOCS_ENDPOINTS = {
-            "/v3/api-docs",
-            "/v3/api-docs/**",
-            "/swagger-ui.html",
-            "/swagger-ui/**"
+        "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**"
     };
 
     private final JwtAuthenticationFilter jwtAuthFilter;
@@ -46,7 +40,6 @@ public class SecurityConfig {
     private final CorsProperties corsProperties;
     private final ApiDocsProperties apiDocsProperties;
 
-
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
 
     private final RestAccessDeniedHandler accessDeniedHandler;
@@ -54,8 +47,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
-        http
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+        http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(req -> {
                     // Servlet error dispatch: without this, an error raised outside MVC (e.g. in a
@@ -72,11 +64,9 @@ public class SecurityConfig {
                 // ---------------------------------------------------------
                 // EXCEPTION HANDLING
                 // ---------------------------------------------------------
-                .exceptionHandling(exception ->
-                        exception
-                                .authenticationEntryPoint(authenticationEntryPoint)
-                                .accessDeniedHandler(accessDeniedHandler)
-                )
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
 
                 // ---------------------------------------------------------
                 // SESSION
@@ -118,5 +108,4 @@ public class SecurityConfig {
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }
-
 }

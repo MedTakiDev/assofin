@@ -1,6 +1,5 @@
 package com.association.assofin.shared.mail;
 
-
 import lombok.Getter;
 
 @Getter

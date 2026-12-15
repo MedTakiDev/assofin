@@ -2,16 +2,15 @@ package com.association.assofin.role.entity;
 
 import com.association.assofin.permission.entity.Permission;
 import jakarta.persistence.*;
-import lombok.*;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
-
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.*;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Builder
 @Getter
@@ -31,7 +30,7 @@ public class Role {
     private String name;
 
     @Builder.Default
-    @Setter(AccessLevel.NONE)   // force callers through the helper methods
+    @Setter(AccessLevel.NONE) // force callers through the helper methods
     @OneToMany(mappedBy = "role", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<RolePermission> rolePermissions = new HashSet<>();
 
@@ -46,12 +45,11 @@ public class Role {
     /** Makes the role's permissions equal to {@code target}, touching only the rows that changed. */
     public void replacePermissions(Set<Permission> target) {
         // 1. Remove links whose permission is no longer wanted
-        rolePermissions.removeIf(currentRolePermission-> !target.contains(currentRolePermission.getPermission()));
+        rolePermissions.removeIf(currentRolePermission -> !target.contains(currentRolePermission.getPermission()));
 
         // 2. Permissions still linked after the removal
-        Set<Permission> existing = rolePermissions.stream()
-                .map(RolePermission::getPermission)
-                .collect(Collectors.toSet());
+        Set<Permission> existing =
+                rolePermissions.stream().map(RolePermission::getPermission).collect(Collectors.toSet());
 
         // 3. Add links only for the missing ones
         target.stream()
@@ -78,7 +76,10 @@ public class Role {
         int before = rolePermissions.size();
         permissions.stream()
                 .filter(permission -> alreadyGranted.add(permission.getName()))
-                .map(permission -> RolePermission.builder().role(this).permission(permission).build())
+                .map(permission -> RolePermission.builder()
+                        .role(this)
+                        .permission(permission)
+                        .build())
                 .forEach(rolePermissions::add);
         return rolePermissions.size() - before;
     }

@@ -1,5 +1,10 @@
 package com.association.assofin.shared.security.cookie;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.shared.security.jwt.JwtProperties;
 import jakarta.servlet.http.Cookie;
@@ -13,11 +18,6 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Checks the real Set-Cookie headers at the three places that send them (login, logout, the
@@ -33,9 +33,14 @@ class AuthCookieFlowTest {
     private static final String ADMIN_EMAIL = "admin@test.local";
     private static final String ADMIN_PASSWORD = "test-admin-password";
 
-    @Autowired private MockMvc mockMvc;
-    @Autowired private AuthCookieProperties authCookieProperties;
-    @Autowired private JwtProperties jwtProperties;
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private AuthCookieProperties authCookieProperties;
+
+    @Autowired
+    private JwtProperties jwtProperties;
 
     // ---------------------------------------------------------------------------------
     // Written at login
@@ -50,7 +55,7 @@ class AuthCookieFlowTest {
                 .startsWith(authCookieProperties.name() + "=")
                 .contains("Max-Age=" + jwtLifetimeInSeconds)
                 .contains("Path=/")
-                .contains("Secure")   // the test profile sets nothing, so this is the default
+                .contains("Secure") // the test profile sets nothing, so this is the default
                 .contains("HttpOnly")
                 .contains("SameSite=Strict");
     }
@@ -92,7 +97,8 @@ class AuthCookieFlowTest {
     void logoutClearsTheCookie() throws Exception {
         MockHttpServletResponse response = mockMvc.perform(post("/auth/logout"))
                 .andExpect(status().isOk())
-                .andReturn().getResponse();
+                .andReturn()
+                .getResponse();
 
         assertIsClearingCookie(response.getHeader(HttpHeaders.SET_COOKIE));
     }
@@ -100,10 +106,12 @@ class AuthCookieFlowTest {
     @Test
     void entryPointClearsTheCookieWhenTheJwtIsInvalid() throws Exception {
         MockHttpServletResponse response = mockMvc.perform(get("/roles")
-                        .param("page", "0").param("size", "20")
+                        .param("page", "0")
+                        .param("size", "20")
                         .cookie(new Cookie(authCookieProperties.name(), "not-a-valid-jwt")))
                 .andExpect(status().isUnauthorized())
-                .andReturn().getResponse();
+                .andReturn()
+                .getResponse();
 
         assertIsClearingCookie(response.getHeader(HttpHeaders.SET_COOKIE));
     }
@@ -126,6 +134,7 @@ class AuthCookieFlowTest {
                                 {"email": "%s", "password": "%s"}
                                 """.formatted(ADMIN_EMAIL, ADMIN_PASSWORD)))
                 .andExpect(status().isOk())
-                .andReturn().getResponse();
+                .andReturn()
+                .getResponse();
     }
 }

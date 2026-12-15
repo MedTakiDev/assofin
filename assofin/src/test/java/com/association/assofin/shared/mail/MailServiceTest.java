@@ -1,22 +1,21 @@
 package com.association.assofin.shared.mail;
 
-import jakarta.mail.Session;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
-import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.thymeleaf.context.IContext;
-import org.thymeleaf.spring6.SpringTemplateEngine;
-
-import java.util.Properties;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
+import java.util.Properties;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.thymeleaf.context.IContext;
+import org.thymeleaf.spring6.SpringTemplateEngine;
 
 /** Plain unit test: no SMTP server, the sent message is captured. */
 class MailServiceTest {
@@ -29,7 +28,8 @@ class MailServiceTest {
         when(templateEngine.process(anyString(), any(IContext.class))).thenReturn("<p>body</p>");
 
         new MailService(mailSender, templateEngine, new MailProperties("no-reply@assofin.org"))
-                .sendAccountActivationEmail("member@example.org", "Member", null, "https://app.example.org/x", "Subject");
+                .sendAccountActivationEmail(
+                        "member@example.org", "Member", null, "https://app.example.org/x", "Subject");
 
         ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender).send(sent.capture());

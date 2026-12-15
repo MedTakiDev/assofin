@@ -3,7 +3,6 @@ package com.association.assofin.role.permissions;
 import com.association.assofin.permission.entity.PermissionDefinition;
 
 public enum RolePermissions implements PermissionDefinition {
-
     CREATE("role::create"),
     READ("role::read"),
     UPDATE("role::update"),

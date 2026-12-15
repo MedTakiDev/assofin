@@ -4,6 +4,7 @@ import com.association.assofin.permission.PermissionRegistry;
 import com.association.assofin.permission.entity.Permission;
 import com.association.assofin.permission.entity.PermissionDefinition;
 import com.association.assofin.permission.repository.PermissionRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -11,8 +12,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
  * Bootstrap step 1 of 3: copies every {@link PermissionDefinition} declared in code
@@ -38,10 +37,7 @@ public class PermissionInitializer implements ApplicationRunner {
         for (PermissionDefinition permission : declared) {
             if (!permissionRepository.existsByName(permission.value())) {
                 permissionRepository.save(
-                        Permission.builder()
-                                .name(permission.value())
-                                .build()
-                );
+                        Permission.builder().name(permission.value()).build());
                 created++;
             }
         }

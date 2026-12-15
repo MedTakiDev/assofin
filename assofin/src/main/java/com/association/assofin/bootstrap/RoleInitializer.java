@@ -7,6 +7,8 @@ import com.association.assofin.permission.repository.PermissionRepository;
 import com.association.assofin.role.SystemRole;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -14,9 +16,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Bootstrap step 2 of 3: makes sure every {@link SystemRole} exists.
@@ -55,11 +54,10 @@ public class RoleInitializer implements ApplicationRunner {
     }
 
     private Role findOrCreate(SystemRole systemRole) {
-        return roleRepository.findByName(systemRole.name())
-                .orElseGet(() -> {
-                    log.info("Creating system role {}", systemRole.name());
-                    return roleRepository.save(Role.builder().name(systemRole.name()).build());
-                });
+        return roleRepository.findByName(systemRole.name()).orElseGet(() -> {
+            log.info("Creating system role {}", systemRole.name());
+            return roleRepository.save(Role.builder().name(systemRole.name()).build());
+        });
     }
 
     private void grantAllDeclaredPermissions(Role admin) {
@@ -75,7 +73,10 @@ public class RoleInitializer implements ApplicationRunner {
         }
 
         int granted = admin.grantPermissions(declaredPermissions);
-        log.info("Role {}: {} new permission(s) granted, {} declared in code",
-                admin.getName(), granted, declaredNames.size());
+        log.info(
+                "Role {}: {} new permission(s) granted, {} declared in code",
+                admin.getName(),
+                granted,
+                declaredNames.size());
     }
 }

@@ -1,5 +1,10 @@
 package com.association.assofin.bootstrap;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.permission.PermissionRegistry;
 import com.association.assofin.permission.entity.PermissionDefinition;
@@ -11,6 +16,8 @@ import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -23,14 +30,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Starts the whole application on an empty PostgreSQL and checks what the three bootstrap runners
@@ -45,18 +44,38 @@ class BootstrapInitializersTest {
     private static final String ADMIN_EMAIL = "admin@test.local"; // configured as "Admin@Test.Local"
     private static final String ADMIN_PASSWORD = "test-admin-password";
 
-    @Autowired private PermissionRegistry permissionRegistry;
-    @Autowired private PermissionRepository permissionRepository;
-    @Autowired private RoleRepository roleRepository;
-    @Autowired private UserRepository userRepository;
-    @Autowired private PasswordEncoder passwordEncoder;
-    @Autowired private TransactionTemplate transactionTemplate;
-    @Autowired private MockMvc mockMvc;
-    @Autowired private AuthCookieProperties authCookieProperties;
+    @Autowired
+    private PermissionRegistry permissionRegistry;
 
-    @Autowired private PermissionInitializer permissionInitializer;
-    @Autowired private RoleInitializer roleInitializer;
-    @Autowired private AdminUserInitializer adminUserInitializer;
+    @Autowired
+    private PermissionRepository permissionRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private AuthCookieProperties authCookieProperties;
+
+    @Autowired
+    private PermissionInitializer permissionInitializer;
+
+    @Autowired
+    private RoleInitializer roleInitializer;
+
+    @Autowired
+    private AdminUserInitializer adminUserInitializer;
 
     @Test
     void everyDeclaredPermissionIsPersisted() {
@@ -116,7 +135,9 @@ class BootstrapInitializersTest {
                                 {"email": "%s", "password": "%s"}
                                 """.formatted(ADMIN_EMAIL, ADMIN_PASSWORD)))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getCookie(authCookieProperties.name());
+                .andReturn()
+                .getResponse()
+                .getCookie(authCookieProperties.name());
 
         assertThat(token).isNotNull();
 

@@ -11,6 +11,5 @@ final class BootstrapOrder {
     static final int ROLES = 2;
     static final int ADMIN_USER = 3;
 
-    private BootstrapOrder() {
-    }
+    private BootstrapOrder() {}
 }

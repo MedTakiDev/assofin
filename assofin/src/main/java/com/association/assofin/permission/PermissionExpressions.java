@@ -39,4 +39,3 @@ public final class PermissionExpressions {
         return UserPermissions.DELETE.value();
     }
 }
-

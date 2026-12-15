@@ -1,9 +1,9 @@
 package com.association.assofin.shared.error;
 
+import static org.springframework.http.HttpStatus.*;
+
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
-
-import static org.springframework.http.HttpStatus.*;
 
 /**
  * BusinessErrorCodes: the business error catalog. Each entry is a stable code that clients can
@@ -20,7 +20,6 @@ import static org.springframework.http.HttpStatus.*;
  * constant and fail to compile, and it becomes ambiguous in classes importing both.
  */
 public enum BusinessErrorCodes {
-
     NO_CODE(0, NOT_IMPLEMENTED, "No code"),
 
     // Authentication and account (3xx range)
@@ -55,8 +54,10 @@ public enum BusinessErrorCodes {
 
     @Getter
     private final int code;
+
     @Getter
     private final HttpStatus httpStatus;
+
     @Getter
     private final String description;
 

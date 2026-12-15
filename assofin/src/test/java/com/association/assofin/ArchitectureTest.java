@@ -1,5 +1,11 @@
 package com.association.assofin;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
 import com.association.assofin.permission.PermissionExpressions;
 import com.association.assofin.permission.PermissionRegistry;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -10,12 +16,6 @@ import com.tngtech.archunit.lang.ArchRule;
 import jakarta.persistence.Entity;
 import org.springframework.data.repository.Repository;
 import org.springframework.web.bind.annotation.RestController;
-
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /**
  * The package layout, written as tests so it can't drift.
@@ -35,47 +35,59 @@ class ArchitectureTest {
     // ---- Where things live ----------------------------------------------------------------------
 
     @ArchTest
-    static final ArchRule controllersLiveInControllerPackages = classes()
-            .that().areAnnotatedWith(RestController.class)
-            .should().resideInAPackage("..controller..");
+    static final ArchRule controllersLiveInControllerPackages =
+            classes().that().areAnnotatedWith(RestController.class).should().resideInAPackage("..controller..");
 
     @ArchTest
-    static final ArchRule entitiesLiveInEntityPackages = classes()
-            .that().areAnnotatedWith(Entity.class)
-            .should().resideInAPackage("..entity..");
+    static final ArchRule entitiesLiveInEntityPackages =
+            classes().that().areAnnotatedWith(Entity.class).should().resideInAPackage("..entity..");
 
     @ArchTest
     static final ArchRule repositoriesLiveInRepositoryPackages = classes()
-            .that().areInterfaces().and().areAssignableTo(Repository.class)
-            .should().resideInAPackage("..repository..");
+            .that()
+            .areInterfaces()
+            .and()
+            .areAssignableTo(Repository.class)
+            .should()
+            .resideInAPackage("..repository..");
 
     // ---- Layers inside a feature ----------------------------------------------------------------
 
     @ArchTest
     static final ArchRule controllersDoNotUseRepositories = noClasses()
-            .that().resideInAPackage("..controller..")
-            .should().dependOnClassesThat().resideInAPackage("..repository..")
+            .that()
+            .resideInAPackage("..controller..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..repository..")
             .because("controllers go through a service, which owns the transaction");
 
     @ArchTest
     static final ArchRule persistenceDoesNotDependOnUpperLayers = noClasses()
-            .that().resideInAnyPackage("..entity..", "..repository..")
-            .should().dependOnClassesThat().resideInAnyPackage("..controller..", "..service..", "..dto..", "..mapper..")
+            .that()
+            .resideInAnyPackage("..entity..", "..repository..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("..controller..", "..service..", "..dto..", "..mapper..")
             .because("entities and repositories are the bottom layer");
 
     // ---- Between top-level packages -------------------------------------------------------------
 
     @ArchTest
     static final ArchRule sharedDoesNotDependOnFeatures = classes()
-            .that().resideInAPackage(BASE + ".shared..")
-            .should().onlyDependOnClassesThat(
-                    resideOutsideOfPackage(BASE + "..").or(resideInAPackage(BASE + ".shared..")))
+            .that()
+            .resideInAPackage(BASE + ".shared..")
+            .should()
+            .onlyDependOnClassesThat(resideOutsideOfPackage(BASE + "..").or(resideInAPackage(BASE + ".shared..")))
             .because("shared code is copied into every project and must work without any feature");
 
     @ArchTest
     static final ArchRule nothingDependsOnBootstrap = noClasses()
-            .that().resideOutsideOfPackage(BASE + ".bootstrap..")
-            .should().dependOnClassesThat().resideInAPackage(BASE + ".bootstrap..")
+            .that()
+            .resideOutsideOfPackage(BASE + ".bootstrap..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage(BASE + ".bootstrap..")
             .because("bootstrap runs once at startup and sits on top of the features");
 
     /**
@@ -86,9 +98,9 @@ class ArchitectureTest {
      * depend on it. ARC-01 lets each feature register its own permissions instead.
      */
     @ArchTest
-    static final ArchRule featuresAreFreeOfCycles = slices()
-            .matching(BASE + ".(*)..")
-            .should().beFreeOfCycles()
+    static final ArchRule featuresAreFreeOfCycles = slices().matching(BASE + ".(*)..")
+            .should()
+            .beFreeOfCycles()
             .ignoreDependency(
                     JavaClass.Predicates.equivalentTo(PermissionRegistry.class)
                             .or(JavaClass.Predicates.equivalentTo(PermissionExpressions.class)),
@@ -99,8 +111,10 @@ class ArchitectureTest {
     /** From BUG-08: a Lettuce {@code @Param} was once imported into a JPA repository by mistake. */
     @ArchTest
     static final ArchRule onlyRedisAdaptersUseTheRedisClient = noClasses()
-            .that().resideOutsideOfPackage("..redis..")
-            .should().dependOnClassesThat().resideInAnyPackage(
-                    "io.lettuce..", "redis.clients..", "org.springframework.data.redis..")
+            .that()
+            .resideOutsideOfPackage("..redis..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("io.lettuce..", "redis.clients..", "org.springframework.data.redis..")
             .because("Redis stays behind a port; only its adapter package may use the client");
 }

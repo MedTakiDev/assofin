@@ -6,12 +6,11 @@ import com.association.assofin.user.dto.response.UserProfileResponseDTO;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDate;
 
 @Service
 @RequiredArgsConstructor
@@ -44,14 +43,13 @@ public class UserService {
     }
 
     public User findById(long id) {
-        return userRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        return userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
     }
-
 
     @Transactional(readOnly = true)
     public UserProfileResponseDTO getProfileByUsername(String email) {
-        User user = userRepository.findByEmail(email)
+        User user = userRepository
+                .findByEmail(email)
                 .orElseThrow(() -> new EntityNotFoundException("User not found with email: " + email));
         return UserProfileResponseDTO.builder()
                 .id(user.getId())
@@ -64,7 +62,8 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public UserProfileResponseDTO getUserProfileById(Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userRepository
+                .findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("User not found with ID: " + userId));
         return UserProfileResponseDTO.builder()
                 .id(user.getId())
@@ -75,6 +74,3 @@ public class UserService {
                 .build();
     }
 }
-
-
-

@@ -3,12 +3,11 @@ package com.association.assofin.role.entity;
 import com.association.assofin.permission.entity.Permission;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import java.time.LocalDate;
 import lombok.*;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
-
-import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -36,6 +35,7 @@ public class RolePermission {
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private LocalDate createdDate;
+
     @LastModifiedDate
     @Column(insertable = false)
     private LocalDate lastModifiedDate;

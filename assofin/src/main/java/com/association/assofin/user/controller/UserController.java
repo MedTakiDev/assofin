@@ -1,8 +1,7 @@
 package com.association.assofin.user.controller;
 
-
-import com.association.assofin.user.service.UserService;
 import com.association.assofin.user.dto.response.UserProfileResponseDTO;
+import com.association.assofin.user.service.UserService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +28,4 @@ public class UserController {
         UserProfileResponseDTO profile = userService.getProfileByUsername(username);
         return ResponseEntity.ok(profile);
     }
-
-
 }

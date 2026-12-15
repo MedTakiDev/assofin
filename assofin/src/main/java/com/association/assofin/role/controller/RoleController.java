@@ -1,10 +1,10 @@
 package com.association.assofin.role.controller;
 
+import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
+import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.dto.request.UpdateRoleRequestDTO;
 import com.association.assofin.role.dto.response.RolePageResponseDTO;
 import com.association.assofin.role.dto.response.RoleResponseDTO;
-import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
-import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.service.RoleService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,10 +37,7 @@ public class RoleController {
     @PatchMapping("/{id}")
     @PreAuthorize("hasAuthority(@permissions.roleUpdate())")
     public ResponseEntity<RoleResponseDTO> updateRole(
-            @PathVariable Long id,
-            @RequestBody @Valid UpdateRoleRequestDTO request
-    ) {
+            @PathVariable Long id, @RequestBody @Valid UpdateRoleRequestDTO request) {
         return ResponseEntity.ok(roleService.updateRole(id, request));
     }
-
 }

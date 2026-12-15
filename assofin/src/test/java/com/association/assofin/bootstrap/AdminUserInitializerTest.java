@@ -1,5 +1,10 @@
 package com.association.assofin.bootstrap;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
 import com.association.assofin.user.entity.User;
@@ -7,6 +12,7 @@ import com.association.assofin.user.repository.UserRepository;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -14,13 +20,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
-import java.util.Optional;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 /** Unit tests for the decision rules of {@link AdminUserInitializer}; no Spring context, no database. */
 class AdminUserInitializerTest {
@@ -71,7 +70,8 @@ class AdminUserInitializerTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ADMIN_EMAIL")
                 .hasMessageContaining("ADMIN_PASSWORD")
-                .message().doesNotContain("short"); // the submitted password never appears
+                .message()
+                .doesNotContain("short"); // the submitted password never appears
 
         verify(userRepository, never()).save(any());
     }
@@ -81,7 +81,8 @@ class AdminUserInitializerTest {
         when(userRepository.existsByRole_Name("ADMIN")).thenReturn(false);
         when(userRepository.existsByEmail("taken@assofin.local")).thenReturn(true);
 
-        assertThatThrownBy(() -> initializer(properties("taken@assofin.local", PASSWORD)).run(new DefaultApplicationArguments()))
+        assertThatThrownBy(() ->
+                        initializer(properties("taken@assofin.local", PASSWORD)).run(new DefaultApplicationArguments()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("taken@assofin.local");
 

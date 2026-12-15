@@ -17,6 +17,5 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "application.mail")
 public record MailProperties(
-        @NotBlank(message = "is required (env MAIL_FROM)") @Email(message = "must be an email address (env MAIL_FROM)") String from
-) {
-}
+        @NotBlank(message = "is required (env MAIL_FROM)") @Email(message = "must be an email address (env MAIL_FROM)")
+        String from) {}

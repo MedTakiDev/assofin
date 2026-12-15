@@ -3,13 +3,12 @@ package com.association.assofin.shared.security.cookie;
 import com.association.assofin.shared.security.jwt.JwtProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.WebUtils;
-
-import java.time.Duration;
 
 /**
  * The only place that knows how the authentication cookie is written and read.
@@ -24,16 +23,12 @@ public class AuthCookieService {
 
     /** Cookie that stores the JWT. It expires together with the token it carries. */
     public ResponseCookie createAccessTokenCookie(String jwt) {
-        return baseCookie(jwt)
-                .maxAge(jwtProperties.expiration())
-                .build();
+        return baseCookie(jwt).maxAge(jwtProperties.expiration()).build();
     }
 
     /** Cookie that makes the browser delete the authentication cookie immediately. */
     public ResponseCookie createClearingCookie() {
-        return baseCookie("")
-                .maxAge(Duration.ZERO)
-                .build();
+        return baseCookie("").maxAge(Duration.ZERO).build();
     }
 
     /** The JWT sent by the browser, or {@code null} when the request has no authentication cookie. */
@@ -48,10 +43,10 @@ public class AuthCookieService {
      */
     private ResponseCookie.ResponseCookieBuilder baseCookie(String value) {
         return ResponseCookie.from(properties.name(), value)
-                .httpOnly(true)                  // not readable from JavaScript (XSS cannot steal it)
-                .secure(properties.secure())     // only sent over HTTPS
+                .httpOnly(true) // not readable from JavaScript (XSS cannot steal it)
+                .secure(properties.secure()) // only sent over HTTPS
                 .sameSite(properties.sameSite()) // not sent on cross-site requests (CSRF mitigation)
                 .path(properties.path())
-                .domain(properties.domain());    // null = host-only cookie
+                .domain(properties.domain()); // null = host-only cookie
     }
 }

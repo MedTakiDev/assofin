@@ -2,10 +2,9 @@ package com.association.assofin.shared.security.jwt;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
-
-import java.time.Duration;
 
 /**
  * JWT settings. Validated at startup, so a missing secret stops the application immediately
@@ -18,13 +17,16 @@ import java.time.Duration;
 @Validated
 @ConfigurationProperties(prefix = "application.security.jwt")
 public record JwtProperties(
-        @NotBlank(message = "is required (env JWT_SECRET_KEY)") String secretKey,
-        @NotNull(message = "is required (env JWT_EXPIRATION)") Duration expiration
-) {
+        @NotBlank(message = "is required (env JWT_SECRET_KEY)")
+        String secretKey,
+
+        @NotNull(message = "is required (env JWT_EXPIRATION)")
+        Duration expiration) {
 
     public JwtProperties {
         if (expiration != null && (expiration.isZero() || expiration.isNegative())) {
-            throw new IllegalArgumentException("application.security.jwt.expiration must be positive, was " + expiration);
+            throw new IllegalArgumentException(
+                    "application.security.jwt.expiration must be positive, was " + expiration);
         }
     }
 

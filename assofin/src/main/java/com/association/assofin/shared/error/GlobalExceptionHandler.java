@@ -1,11 +1,13 @@
 package com.association.assofin.shared.error;
 
+import static com.association.assofin.shared.error.BusinessErrorCodes.*;
 
 import jakarta.mail.MessagingException;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
+import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,10 +26,6 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
-
-import java.util.*;
-
-import static com.association.assofin.shared.error.BusinessErrorCodes.*;
 
 /**
  * GlobalExceptionHandler: the central exception interceptor for every controller.
@@ -73,13 +71,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static ResponseEntity<ExceptionResponse> build(BusinessErrorCodes code, @Nullable String message) {
-        return ResponseEntity.status(code.getHttpStatus()).body(
-                ExceptionResponse.builder()
+        return ResponseEntity.status(code.getHttpStatus())
+                .body(ExceptionResponse.builder()
                         .businessCode(code.getCode())
                         .exceptionDec(code.getDescription())
                         .errorMessage(Objects.requireNonNullElse(message, code.getDescription()))
-                        .build()
-        );
+                        .build());
     }
 
     private static ExceptionResponse serverErrorBody(String errorId) {
@@ -148,7 +145,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ExceptionResponse> handleDataIntegrityViolation(DataIntegrityViolationException exp) {
         // The DB message names tables and constraints: never return it.
-        log.debug("Data integrity violation ({})", exp.getMostSpecificCause().getClass().getSimpleName());
+        log.debug(
+                "Data integrity violation ({})",
+                exp.getMostSpecificCause().getClass().getSimpleName());
         return build(DATA_CONFLICT, "The resource already exists or violates a constraint");
     }
 
@@ -161,14 +160,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         // The SMTP message can contain the host, the account and the server reply: log it, never return it.
         String errorId = UUID.randomUUID().toString();
         log.error("Mail delivery failed [errorId={}]", errorId, exp);
-        return ResponseEntity.status(MAIL_SERVICE_UNAVAILABLE.getHttpStatus()).body(
-                ExceptionResponse.builder()
+        return ResponseEntity.status(MAIL_SERVICE_UNAVAILABLE.getHttpStatus())
+                .body(ExceptionResponse.builder()
                         .errorId(errorId)
                         .businessCode(MAIL_SERVICE_UNAVAILABLE.getCode())
                         .exceptionDec(MAIL_SERVICE_UNAVAILABLE.getDescription())
                         .errorMessage("The email could not be sent. Please try again later.")
-                        .build()
-        );
+                        .build());
     }
 
     /**
@@ -200,18 +198,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex, HttpHeaders headers,
-            HttpStatusCode status, WebRequest request) {
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 
         Map<String, String> fieldErrors = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors()
+        ex.getBindingResult()
+                .getFieldErrors()
                 .forEach(error -> addFieldError(fieldErrors, error.getField(), error.getDefaultMessage()));
 
         // Class-level constraints (e.g. "passwords must match") have no field.
         Set<String> globalErrors = new LinkedHashSet<>();
-        ex.getBindingResult().getGlobalErrors()
-                .forEach(error -> globalErrors.add(
-                        Objects.requireNonNullElse(error.getDefaultMessage(), DEFAULT_FIELD_MESSAGE)));
+        ex.getBindingResult()
+                .getGlobalErrors()
+                .forEach(error ->
+                        globalErrors.add(Objects.requireNonNullElse(error.getDefaultMessage(), DEFAULT_FIELD_MESSAGE)));
 
         // The rejected value is deliberately never included: for a password field it IS the password.
         return handleExceptionInternal(ex, validationBody(fieldErrors, globalErrors), headers, status, request);
@@ -226,14 +225,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @Override
     protected ResponseEntity<Object> handleHandlerMethodValidationException(
-            HandlerMethodValidationException ex, HttpHeaders headers,
-            HttpStatusCode status, WebRequest request) {
+            HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 
         Map<String, String> fieldErrors = new LinkedHashMap<>();
         ex.getParameterValidationResults().forEach(result -> {
             String name = Objects.requireNonNullElse(result.getMethodParameter().getParameterName(), "parameter");
-            result.getResolvableErrors()
-                    .forEach(error -> addFieldError(fieldErrors, name, error.getDefaultMessage()));
+            result.getResolvableErrors().forEach(error -> addFieldError(fieldErrors, name, error.getDefaultMessage()));
         });
 
         // `status` is 400 for invalid parameters and 500 for an invalid return value: don't hard-code it.
@@ -246,8 +243,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @Override
     protected @Nullable ResponseEntity<Object> handleExceptionInternal(
-            Exception ex, @Nullable Object body, HttpHeaders headers,
-            HttpStatusCode statusCode, WebRequest request) {
+            Exception ex, @Nullable Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
 
         // Same guard as the parent: once the response is committed nothing more can be written.
         if (request instanceof ServletWebRequest servletRequest

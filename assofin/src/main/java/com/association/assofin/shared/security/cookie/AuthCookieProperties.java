@@ -1,11 +1,10 @@
 package com.association.assofin.shared.security.cookie;
 
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.StringUtils;
-
-import java.util.Set;
 
 /**
  * Attributes of the HttpOnly cookie that carries the JWT.
@@ -25,8 +24,7 @@ public record AuthCookieProperties(
         @DefaultValue("true") boolean secure,
         @DefaultValue("Strict") String sameSite,
         @DefaultValue("/") String path,
-        @Nullable String domain
-) {
+        @Nullable String domain) {
 
     private static final String HOST_PREFIX = "__Host-";
     private static final Set<String> SAME_SITE_VALUES = Set.of("Strict", "Lax", "None");
@@ -47,8 +45,8 @@ public record AuthCookieProperties(
         domain = StringUtils.hasText(domain) ? domain : null;
 
         if (name.startsWith(HOST_PREFIX) && (!secure || !"/".equals(path) || domain != null)) {
-            throw new IllegalArgumentException(
-                    "application.security.cookie: the " + HOST_PREFIX + " prefix requires secure=true, path=/ and no domain");
+            throw new IllegalArgumentException("application.security.cookie: the " + HOST_PREFIX
+                    + " prefix requires secure=true, path=/ and no domain");
         }
     }
 }

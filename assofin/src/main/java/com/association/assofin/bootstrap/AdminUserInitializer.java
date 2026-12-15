@@ -7,6 +7,8 @@ import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -15,9 +17,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Bootstrap step 3 of 3: creates the default administrator when <b>no user holds the ADMIN role</b>.
@@ -57,11 +56,12 @@ public class AdminUserInitializer implements ApplicationRunner {
         String email = adminProperties.email(); // already trimmed + lower-cased by BootstrapAdminProperties
 
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalStateException("Cannot create the bootstrap admin: a non-admin user already uses "
-                    + email + ". Set ADMIN_EMAIL to another address or grant that user the ADMIN role manually.");
+            throw new IllegalStateException("Cannot create the bootstrap admin: a non-admin user already uses " + email
+                    + ". Set ADMIN_EMAIL to another address or grant that user the ADMIN role manually.");
         }
 
-        Role adminRole = roleRepository.findByName(adminRoleName)
+        Role adminRole = roleRepository
+                .findByName(adminRoleName)
                 .orElseThrow(() -> new IllegalStateException(
                         "Role " + adminRoleName + " not found; RoleInitializer must run before AdminUserInitializer"));
 
@@ -89,10 +89,11 @@ public class AdminUserInitializer implements ApplicationRunner {
         }
         // Messages only name the field and the env var; they never contain the submitted value.
         String details = violations.stream()
-                .map(violation -> "application.bootstrap.admin." + violation.getPropertyPath() + " " + violation.getMessage())
+                .map(violation ->
+                        "application.bootstrap.admin." + violation.getPropertyPath() + " " + violation.getMessage())
                 .sorted()
                 .collect(Collectors.joining("; "));
-        throw new IllegalStateException("No user holds the ADMIN role and the bootstrap admin configuration is invalid: "
-                + details);
+        throw new IllegalStateException(
+                "No user holds the ADMIN role and the bootstrap admin configuration is invalid: " + details);
     }
 }

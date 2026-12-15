@@ -16,5 +16,4 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param exposeApiDocs {@code true} to make the documentation endpoints public
  */
 @ConfigurationProperties(prefix = "application.security")
-public record ApiDocsProperties(@DefaultValue("false") boolean exposeApiDocs) {
-}
+public record ApiDocsProperties(@DefaultValue("false") boolean exposeApiDocs) {}

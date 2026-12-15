@@ -1,7 +1,11 @@
 package com.association.assofin.shared.security.cookie;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.association.assofin.shared.security.jwt.JwtProperties;
 import jakarta.servlet.http.Cookie;
+import java.io.IOException;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
@@ -10,11 +14,6 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ResponseCookie;
 import org.springframework.mock.web.MockHttpServletRequest;
-
-import java.io.IOException;
-import java.time.Duration;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Checks the cookie each profile really produces. The attributes are read from the real
@@ -59,7 +58,8 @@ class AuthCookieServiceTest {
 
     @Test
     void devProfileUsesAPlainCookieForLocalHttp() throws IOException {
-        ResponseCookie cookie = serviceFor(ONE_DAY_MS, SHARED, "application-dev.yml").createAccessTokenCookie(JWT);
+        ResponseCookie cookie =
+                serviceFor(ONE_DAY_MS, SHARED, "application-dev.yml").createAccessTokenCookie(JWT);
 
         assertThat(cookie.getName()).isEqualTo("access_token");
         assertThat(cookie.isSecure()).isFalse();
@@ -73,7 +73,8 @@ class AuthCookieServiceTest {
 
     @Test
     void prodProfileUsesASecureHostPrefixedCookie() throws IOException {
-        ResponseCookie cookie = serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml").createAccessTokenCookie(JWT);
+        ResponseCookie cookie =
+                serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml").createAccessTokenCookie(JWT);
 
         assertThat(cookie.getName()).isEqualTo("__Host-access_token");
         assertThat(cookie.isSecure()).isTrue();
@@ -98,7 +99,8 @@ class AuthCookieServiceTest {
 
     @Test
     void accessTokenCookieCarriesTheJwt() throws IOException {
-        assertThat(serviceFor(ONE_DAY_MS).createAccessTokenCookie(JWT).getValue()).isEqualTo(JWT);
+        assertThat(serviceFor(ONE_DAY_MS).createAccessTokenCookie(JWT).getValue())
+                .isEqualTo(JWT);
     }
 
     // ---------------------------------------------------------------------------------
@@ -151,7 +153,8 @@ class AuthCookieServiceTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setCookies(new Cookie("other", "x"), new Cookie("__Host-access_token", JWT));
 
-        assertThat(serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml").extractAccessToken(request)).isEqualTo(JWT);
+        assertThat(serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml").extractAccessToken(request))
+                .isEqualTo(JWT);
     }
 
     @Test
@@ -164,7 +167,8 @@ class AuthCookieServiceTest {
 
     @Test
     void returnsNullWhenTheRequestHasNoCookies() throws IOException {
-        assertThat(serviceFor(ONE_DAY_MS).extractAccessToken(new MockHttpServletRequest())).isNull();
+        assertThat(serviceFor(ONE_DAY_MS).extractAccessToken(new MockHttpServletRequest()))
+                .isNull();
     }
 
     // ---------------------------------------------------------------------------------
@@ -184,8 +188,8 @@ class AuthCookieServiceTest {
         }
         ConfigurationPropertySources.attach(environment);
 
-        AuthCookieProperties properties = Binder.get(environment)
-                .bindOrCreate("application.security.cookie", AuthCookieProperties.class);
+        AuthCookieProperties properties =
+                Binder.get(environment).bindOrCreate("application.security.cookie", AuthCookieProperties.class);
 
         return new AuthCookieService(properties, jwtProperties(jwtExpirationMs));
     }

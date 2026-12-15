@@ -3,13 +3,10 @@ package com.association.assofin.role.mapper;
 import com.association.assofin.role.dto.response.RolePageResponseDTO;
 import com.association.assofin.role.dto.response.RoleResponseDTO;
 import com.association.assofin.role.entity.Role;
-import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.stereotype.Component;
-
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.stereotype.Component;
 
 @Component
 public class RoleMapper {
@@ -18,7 +15,7 @@ public class RoleMapper {
     public RoleResponseDTO toDto(Role role) {
         Set<String> permissions = role.getRolePermissions().stream()
                 .map(rp -> rp.getPermission().getName())
-                .collect(Collectors.toUnmodifiableSet());   // copy: DTO holds no Hibernate proxy
+                .collect(Collectors.toUnmodifiableSet()); // copy: DTO holds no Hibernate proxy
 
         return new RoleResponseDTO(role.getId(), role.getName(), permissions);
     }

@@ -1,5 +1,16 @@
 package com.association.assofin.shared.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.association.assofin.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.mail.MessagingException;
@@ -9,6 +20,7 @@ import jakarta.validation.Validator;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,19 +46,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Contract test for the API error format: status, catalog code and body of every kind of
@@ -119,8 +118,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void unknownUrlForAnonymousUserReturns401SoUrlsAreNotDisclosed() throws Exception {
-        mockMvc.perform(get("/test-errors/does-not-exist"))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/test-errors/does-not-exist")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -135,7 +133,9 @@ class GlobalExceptionHandlerTest {
     @Test
     @WithMockUser
     void malformedJsonReturns400WithoutParserDetails() throws Exception {
-        mockMvc.perform(post("/test-errors/body").contentType(MediaType.APPLICATION_JSON).content("{\"name\": "))
+        mockMvc.perform(post("/test-errors/body")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MALFORMED_REQUEST.getCode()))
                 .andExpect(content().string(not(containsString("JSON parse error"))))
@@ -145,7 +145,9 @@ class GlobalExceptionHandlerTest {
     @Test
     @WithMockUser
     void unsupportedContentTypeReturns415() throws Exception {
-        mockMvc.perform(post("/test-errors/body").contentType(MediaType.TEXT_PLAIN).content("hello"))
+        mockMvc.perform(post("/test-errors/body")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("hello"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MEDIA_TYPE_NOT_SUPPORTED.getCode()));
     }
@@ -165,7 +167,8 @@ class GlobalExceptionHandlerTest {
     @Test
     @WithMockUser
     void invalidBodyReturns400WithFieldErrorsAndNeverTheRejectedValue() throws Exception {
-        mockMvc.perform(post("/test-errors/body").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/test-errors/body")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"\", \"email\": \"" + SECRET + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.VALIDATION_FAILED.getCode()))
@@ -224,15 +227,16 @@ class GlobalExceptionHandlerTest {
     private String bodyOf(String url) throws Exception {
         return mockMvc.perform(get(url))
                 .andExpect(status().isUnauthorized())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
     }
 
     // ---------------------------------------------------------------------------------
     // Test-only controller
     // ---------------------------------------------------------------------------------
 
-    record Payload(@NotBlank String name, @Email String email) {
-    }
+    record Payload(@NotBlank String name, @Email String email) {}
 
     @RestController
     @RequestMapping("/test-errors")
@@ -260,16 +264,13 @@ class GlobalExceptionHandlerTest {
         }
 
         @PostMapping("/body")
-        void body(@Valid @RequestBody Payload payload) {
-        }
+        void body(@Valid @RequestBody Payload payload) {}
 
         @GetMapping("/number/{id}")
-        void number(@PathVariable Long id) {
-        }
+        void number(@PathVariable Long id) {}
 
         @GetMapping("/param")
-        void param(@RequestParam @Min(1) int page) {
-        }
+        void param(@RequestParam @Min(1) int page) {}
 
         @GetMapping("/constraint")
         void constraint() {

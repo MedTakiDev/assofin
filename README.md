@@ -97,13 +97,32 @@ cd assofin
 
 Tests need Docker (Testcontainers) but not `.env`.
 
+## Code formatting
+
+Java code is formatted by [Spotless](https://github.com/diffplug/spotless) with the Palantir Java Format style (120 columns, 4-space indents, unused imports removed). `./mvnw verify` fails on unformatted code, so format before committing:
+
+```bash
+cd assofin
+./mvnw spotless:apply
+```
+
+To format the same way in IntelliJ IDEA, install the `palantir-java-format` plugin and enable it in *Settings → palantir-java-format*.
+
+Line endings are LF everywhere, on Windows too, set by `.gitattributes`. Only Windows scripts (`*.cmd`, `*.bat`, `*.ps1`) keep CRLF.
+
+The commit that first formatted the whole code base is listed in `.git-blame-ignore-revs`, so blame shows who really wrote each line. GitHub uses it automatically; for a local `git blame`, run once:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
 ## Continuous integration
 
 GitHub Actions runs `.github/workflows/backend-ci.yml` on every push and on pull requests to `main`:
 
 | Job | What it does | When it fails, locally run |
 |---|---|---|
-| Build and test | `./mvnw verify`: compile, build rules (Maven Enforcer) and all tests | `cd assofin && ./mvnw -B -ntp verify` |
+| Build and test | `./mvnw verify`: compile, build rules (Maven Enforcer), all tests (including the ArchUnit architecture rules) and the formatting check | `cd assofin && ./mvnw -B -ntp verify`; for a formatting failure, `./mvnw spotless:apply` |
 | Dependency scan | OSV-Scanner on the SBOM of the build | See the vulnerability id in the job log |
 | Secret scan | gitleaks over the whole git history | `docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --config /repo/.gitleaks.toml --redact` |
 

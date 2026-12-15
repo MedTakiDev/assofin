@@ -37,15 +37,15 @@ public class AuthenticationController {
         ResponseCookie cookie = authCookieService.createAccessTokenCookie(response.token());
         httpServletResponse.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
-        AuthenticationResponseDTO safeResponse = AuthenticationResponseDTO.builder()
-                .message("Login successful")
-                .build();
+        AuthenticationResponseDTO safeResponse =
+                AuthenticationResponseDTO.builder().message("Login successful").build();
         return ResponseEntity.ok(safeResponse);
     }
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletResponse response) {
-        response.addHeader(HttpHeaders.SET_COOKIE, authCookieService.createClearingCookie().toString());
+        response.addHeader(
+                HttpHeaders.SET_COOKIE, authCookieService.createClearingCookie().toString());
         return ResponseEntity.ok().build();
     }
 }

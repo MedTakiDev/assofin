@@ -1,11 +1,9 @@
 package com.association.assofin.shared.error;
 
-
 import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.*;
-
 import java.util.Map;
 import java.util.Set;
+import lombok.*;
 
 /**
  * ExceptionResponse: the single error body returned by the API (GlobalExceptionHandler,

@@ -261,6 +261,16 @@
                         <removeUnusedImports/>
                     </java>
                 </configuration>
+                <executions>
+                    <!-- Fail `verify` (and CI) on unformatted code. Fix locally with ./mvnw spotless:apply -->
+                    <execution>
+                        <id>check-formatting</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
