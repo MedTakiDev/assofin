@@ -1,10 +1,10 @@
 package com.association.assofin.role.entity;
 
 import com.association.assofin.permission.entity.Permission;
+import com.association.assofin.shared.persistence.AuditableEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,7 +12,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -22,9 +21,6 @@ import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
  * A role and its permission grants. The grants change only through {@link #replacePermissions} and
@@ -33,9 +29,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 @Entity
-@EntityListeners(AuditingEntityListener.class)
 @Table(name = "role")
-public class Role {
+public class Role extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "role_seq")
@@ -52,15 +47,6 @@ public class Role {
     @Getter(AccessLevel.NONE)
     @OneToMany(mappedBy = "role", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<RolePermission> rolePermissions = new HashSet<>();
-
-    // Filled by JPA auditing. LocalDate -> Instant is done with the BUG-01 improvements.
-    @CreatedDate
-    @Column(nullable = false, updatable = false)
-    private LocalDate createdDate;
-
-    @LastModifiedDate
-    @Column(insertable = false)
-    private LocalDate lastModifiedDate;
 
     private Role(String name) {
         this.name = Objects.requireNonNull(name, "name");

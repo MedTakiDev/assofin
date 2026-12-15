@@ -1,6 +1,7 @@
 package com.association.assofin.user.entity;
 
 import com.association.assofin.role.entity.Role;
+import com.association.assofin.shared.persistence.AuditableEntity;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -12,9 +13,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -23,8 +21,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 @Entity
 @Table(name = "users")
-@EntityListeners(AuditingEntityListener.class)
-public class User implements UserDetails {
+public class User extends AuditableEntity implements UserDetails {
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_seq")
@@ -51,15 +48,6 @@ public class User implements UserDetails {
 
     @ManyToOne(fetch = FetchType.LAZY)
     private Role role;
-
-    // Filled by JPA auditing. LocalDate -> Instant is done with the BUG-01 improvements.
-    @CreatedDate
-    @Column(nullable = false, updatable = false)
-    private LocalDate createdDate;
-
-    @LastModifiedDate
-    @Column(insertable = false)
-    private LocalDate lastModifiedDate;
 
     /**
      * The only way to create a user: id, version and audit dates are set by JPA, never by callers. A

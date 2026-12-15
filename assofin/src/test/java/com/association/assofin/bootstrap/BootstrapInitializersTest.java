@@ -100,7 +100,10 @@ class BootstrapInitializersTest {
         assertThat(admin.isAccountNonLocked()).isTrue();
         assertThat(admin.getPassword()).isNotEqualTo(ADMIN_PASSWORD).startsWith("$2");
         assertThat(passwordEncoder.matches(ADMIN_PASSWORD, admin.getPassword())).isTrue();
-        assertThat(admin.getCreatedDate()).as("JPA auditing fills createdDate").isNotNull();
+        assertThat(admin.getCreatedAt()).as("JPA auditing fills createdAt").isNotNull();
+        assertThat(admin.getCreatedBy())
+                .as("seeded at startup, nobody signed in")
+                .isEqualTo("system");
         assertThat(admin.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .contains("ROLE_ADMIN", "user::create", "role::read")

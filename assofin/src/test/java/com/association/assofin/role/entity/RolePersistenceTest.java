@@ -56,8 +56,8 @@ class RolePersistenceTest {
                 "select permission_id from role_permission where role_id = ? limit 1", Long.class, adminId);
 
         assertThatThrownBy(() -> jdbc.update(
-                        "insert into role_permission (id, role_id, permission_id, created_date)"
-                                + " values (nextval('role_permission_seq'), ?, ?, current_date)",
+                        "insert into role_permission (id, role_id, permission_id, created_at)"
+                                + " values (nextval('role_permission_seq'), ?, ?, now())",
                         adminId,
                         permissionId))
                 .isInstanceOf(DataIntegrityViolationException.class)
