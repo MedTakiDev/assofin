@@ -1,12 +1,111 @@
 # Realized tasks: explanations
 
-This file explains what was done for each completed task, and why. The issue list and fix prompts are in `issues and resolve prompts-correction.md`.
+This file explains what was done for each completed task, and why. The issue list and fix prompts are in `issues and resolve prompts-correction.md`. Tasks are listed in the order they were done.
+
+| Task | Stage | Commit | Status |
+|---|---|---|---|
+| [CFG-04](#cfg-04-hard-coded-values-from-another-project-and-placeholders) | A1 | `10a38c5`, closed on paper in `09736d5` | ✅ DONE |
+| [HYG-01](#hyg-01-code-hygiene-back-end) | A2 | `6e699df` | 🟡 PARTIAL (back end done) |
+| [ARC-02](#arc-02-package-layout-and-architecture-tests) | A2 | `47b3f2e` | ✅ DONE |
+
+---
+
+## CFG-04: Hard-coded values from another project and placeholders
+
+> Stage A1 of the back-end plan (section 8). Code fixed in `10a38c5` (2026-11-08). Re-checked and closed on paper on 2026-12-13 (`09736d5`).
+
+### The problem
+
+A boilerplate gets copied into every new project, so anything left in it ends up in all of them. This one still had values copied from another project, plus fake placeholders:
+
+| Value | Where | Why it was a problem |
+|---|---|---|
+| Email sender `contacts@avaodessey.com` | `MailService` | A domain from another project. Mail servers check that the sender owns its domain (SPF and DKIM), so these emails would be rejected or flagged as phishing |
+| "Avalon Odyssey account activation" subject | `AuthenticationService` | Another project's name, shown to real users |
+| CORS origin `https://your-production-domain.com` | `application.yml` | A fake site in the list of websites allowed to call the API |
+| `Authorization` header allowed and exposed by CORS | `CorsProperties` | Access nothing needs: the login token travels only in an HttpOnly cookie |
+| Context path `/api/v1/` | `application.yml` | A trailing slash, which Spring silently dropped |
+
+### What was done
+
+| Item | How it was resolved |
+|---|---|
+| Email sender | A validated `MailProperties` record (`application.mail.from`, env `MAIL_FROM`). It's required and must be an email address, so startup stops if it's missing or malformed, instead of failing at the first email |
+| "Avalon Odyssey" | Already gone: it was removed with self-registration in Phase 1 |
+| Fake CORS domain | Already gone: CFG-01 (`104930f`) made origins come only from `CORS_ALLOWED_ORIGINS`, with no default and no wildcards |
+| `Authorization` in CORS | Removed from the allowed and the exposed headers. Exposed headers stay empty until LOG-01 adds `X-Request-Id` |
+| Context path | Now `/api/v1`. No URL changed, because Spring had already dropped the slash at runtime |
+
+**Tests added:** `MailPropertiesTest` (a missing or malformed sender stops startup), `MailServiceTest` (every email uses the configured sender), `CorsPolicyTest` (a preflight request for `Content-Type` is allowed, one for `Authorization` is refused, and no headers are exposed). `ProductionProfileStartupTest` also sets `MAIL_FROM`.
+
+### Decisions
+
+- **The API version stays in the context path (`/api/v1`)** while there's only one version. Moving it into the controllers keeps every URL the same, so it can be done when a second version is needed.
+- **The rest of the email work moved to BUG-06:** subjects and the app name as settings, the email wording (it said "activation code" but sent a link), a plain-text part, the multipart mode, and `FRONTEND_BASE_URL` for links in emails. Nothing sends email today, because self-registration was removed. Building these now would mean:
+  - working on an email nobody receives, during a feature freeze;
+  - writing wording for the activation email, a flow that no longer exists, when the next email (an invitation or a password reset) needs its own template;
+  - making every environment set a required `FRONTEND_BASE_URL` that does nothing.
+
+### Closing it on paper (2026-12-13)
+
+The review file still had an old correction line saying "still open: `MailService.FROM`, the CORS placeholder domain, and the `/api/v1/` trailing slash". It was written before `10a38c5`, so it made CFG-04 look unfinished. A note was added under it saying it's out of date. The file never deletes lines, so the old line stays.
+
+A search of the code (outside the `.md` files) confirmed that none of the old values are left: `avaodessey`, "Avalon Odyssey", `your-production-domain`, `/api/v1/`, and `Authorization` in the exposed headers. The missing `confirm-email` template was already listed in BUG-06 step 6.
+
+---
+
+## HYG-01: Code hygiene (back end)
+
+> Stage A2 of the back-end plan (section 8). Back end done in `6e699df` (2026-12-13). Full build: 105 tests pass. Still open: the front-end items (stage B6) and running Spotless in the build.
+
+### The problem
+
+Dead code, comments that are wrong, and small inconsistencies. None of it breaks the app, but it misleads anyone who copies the boilerplate: they have to guess what's real and what's leftover. Dead code can also come back to life by accident, as the LDAP block below shows.
+
+### Why it came before ARC-02
+
+ARC-02 moves files between packages. It's easier to move code once the dead parts are gone, and the moves' diff then shows only moves.
+
+### What was done
+
+| Change | Where | Why |
+|---|---|---|
+| **Login returns 200 instead of 202** | `AuthenticationController` | 202 Accepted means "received, will be processed later". Login is finished when the response is sent, so 200 OK is correct. The status was also set twice: by `@ResponseStatus(ACCEPTED)` and by `ResponseEntity.status(ACCEPTED)`. Now it's set once |
+| Deleted the commented-out LDAP login block | `AuthenticationController` | It contained `System.out.println(...getPassword())`. If someone uncommented it, passwords would be printed to the logs. It also had a nested `/*` comment, which is fragile. Git history keeps the old code |
+| Deleted the commented old "token in the body" login | `AuthenticationController` | The JWT now travels only in the HttpOnly cookie. The old version is in Git history |
+| Explicit imports instead of `org.springframework.web.bind.annotation.*` | `AuthenticationController` | Shows exactly what the class uses |
+| `assert user != null` became a real check | `AuthenticationService` | Java skips `assert` unless the JVM is started with `-ea`, so this check never ran. It's now an `instanceof` check that throws if the login returns an unexpected user type |
+| Deleted the commented `GET /users/{id}` and the "Endpoint 1/2" comments | `UserController` | Dead code. Admin user reading comes with the user administration work after the readiness gate |
+| Removed `findByUsernameIgnoreCase` | `UserRepository` | Nothing called it |
+| Removed `setHideUserNotFoundExceptions(false)` (commented out) | `SecurityBeansConfig` | Turning it on would reveal whether an email has an account (account enumeration). It shouldn't sit there as a suggestion |
+| Removed the commented `authenticationProvider` lines | `SecurityConfig` | The authentication manager is built in `SecurityBeansConfig`; the comment now says so |
+| Fixed the CORS comment that still mentioned `Authorization` | `SecurityConfig` | Out of date since CFG-04 |
+| Rewrote unclear comments | `User`, `SecurityBeansConfig` | They now say why, not what |
+| The vague TODO became `TODO(BUG-06)`; removed the commented `activationCode` parameter | `MailService` | A TODO should point to the issue that resolves it |
+| Login tests expect 200 | `BootstrapInitializersTest`, `AuthCookieFlowTest` | Follows the status change |
+
+### Kept on purpose
+
+| Item | Why it stays | Handled by |
+|---|---|---|
+| The `exceptionDec` typo | It's a field name in the JSON error response, so renaming it changes the API | ERR-01, which replaces the whole error format |
+| LDAP fields on `User` (`username`, `domainName`) | Removing them changes the entity and the database | ARC-04 |
+| `UserService.saveUser` | It's rewritten when `POST /users` is built | Step 1.6 (stage C1) |
+| `activate_account.html` | Deleting it leaves `templates/` empty, and Thymeleaf then logs a warning at every startup. A cleanup shouldn't add warnings | BUG-06 |
+| `TODO(BUG-11/ERR-01)` and `TODO(LOG-01)` | They're correct and point to planned work | Those issues |
+| Running Spotless in the build | It reformats every file, so it needs its own commit to keep this diff readable | Next HYG-01 commit |
+
+### Build notes
+
+- **Java version:** `mvnw` picks up JDK 17 on this machine, but the project requires Java 21. The build was run with the Java 21 bundled with WebStorm: `JAVA_HOME="C:\Program Files\JetBrains\WebStorm 2025.3\jbr"`.
+- **Stale classes:** the first build failed because `target/classes` still held an old copy of `PermissionInitializer` from before it moved. Use `./mvnw clean verify`.
+- **Docker:** 58 of the tests use Testcontainers and need Docker Desktop running.
 
 ---
 
 ## ARC-02: Package layout and architecture tests
 
-> Stage A2 of the back-end plan (section 8). Done 2026-12-13, on branch `admin-bootstrap-user-provisioning`. Full build: 114 tests pass (105 earlier + 9 architecture rules).
+> Stage A2 of the back-end plan (section 8). Done in `47b3f2e` (2026-12-13), on branch `admin-bootstrap-user-provisioning`. Full build: 114 tests pass (105 earlier + 9 architecture rules).
 
 ARC-02 is about making the code's structure say what each part does, and making that structure checked automatically.
 

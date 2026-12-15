@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 18 done · 11 partial · 26 open · 2 obsolete · 1 deferred (updated 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 19 done · 11 partial · 25 open · 2 obsolete · 1 deferred (updated 2026-12-15: ARC-02 done, HYG-01 back end done; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -63,7 +63,7 @@
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
 | [PER-04](#per-04) | 🟡 PARTIAL | `jakarta.transaction` is gone. Coverage and the batch query remain. |
 | [ARC-01](#arc-01) | ⬜ OPEN | Still open. `UserPermissions` was added by editing the registry, which proves the problem. |
-| [ARC-02](#arc-02) | ⬜ OPEN | Still open. |
+| [ARC-02](#arc-02) | ✅ DONE | `47b3f2e`. `shared/`, `bootstrap/`, no `infrastructure/`; `/roles`; 9 ArchUnit rules. One cycle exception left for ARC-01. |
 | [ARC-03](#arc-03) | 🗑️ OBSOLETE | Redis was removed. **Keep the lesson when it returns.** |
 | [ARC-04](#arc-04) | ⬜ OPEN | Still open. |
 | [CFG-01](#cfg-01) | ✅ DONE | `104930f`, with the simple approach. `ddl-auto`/`show-sql` in prod left to PER-01. |
@@ -74,7 +74,7 @@
 | [OPS-01](#ops-01) | 🟡 PARTIAL | Back-end CI (step 5) done in `89b6016`, first run on GitHub green. Front-end CI moved to OPS-02. Steps 1, 2, 4, 6 and 7 still open. |
 | [LOG-01](#log-01) | ⬜ OPEN | Still open. Some facts below are out of date. |
 | [TST-01](#tst-01) | 🟡 PARTIAL | Backend foundation exists: 87 tests. Frontend specs are still CLI stubs. |
-| [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done (2026-12-13, not yet committed): dead code, `assert`, login returns 200. Front end and Spotless in the build remain. |
+| [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done in `6e699df`: dead code, `assert`, login returns 200. Front end and Spotless in the build remain. |
 | [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
 | [FE-02](#fe-02) | ⬜ OPEN | Still open. The `strict` flag is missing from `tsconfig.json`. |
 | [FE-03](#fe-03) | ⬜ OPEN | Still open. |
@@ -1327,7 +1327,13 @@ Make permissions self-registering and consistent:
 <a id="arc-02"></a>
 ### ARC-02 🟡 Package and naming inconsistencies
 
-> **⬜ OPEN** · Still open.
+> **✅ DONE** · Commit `47b3f2e` (2026-12-13), explained in `realized tasks explanation.md`. `./mvnw clean verify`: 114 tests pass (105 + 9 architecture rules).
+> - **Layout:** `handler` → `shared/error`, `security` → `shared/security`, `mail` → `shared/mail`, `infrastructure/persistence` → `shared/persistence`, `infrastructure/bootstrap` → `bootstrap`, the permission registry and expressions → `permission`, `role/dto/mapper` → `role/mapper`. The `infrastructure` catch-all is gone.
+> - **Routes:** `/role` → `/roles`, like `/users`. The front end doesn't call it yet; stage B4 aligns it.
+> - **Cycle removed:** the unused `Permission.rolePermissions` back-reference (inverse side only, no schema change) made `permission` depend on `role`.
+> - **`ArchitectureTest` (ArchUnit 1.5.1):** controllers, entities and repositories in their own packages; controllers don't use repositories; entities and repositories don't depend on upper layers; `shared` never depends on a feature; nothing depends on `bootstrap`; feature packages are free of cycles; only a `..redis..` package may use the Redis client (from BUG-08).
+> - **Differs from the prompt on purpose:** the feature-internal layout keeps `controller/service/repository/entity/dto` instead of `api/application/domain`. It was already the same in every feature, and renaming would touch every file for little gain.
+> - **Handed over to [ARC-01](#arc-01):** the cycle rule ignores `PermissionRegistry` and `PermissionExpressions`, which still list every feature's permission enum. ARC-01 is done when that exception can be deleted.
 
 **Correction:** in the target layout, `RedisActivationTokenStore` and `ActivationTokenStore` no longer exist. Use `RefreshTokenStore` as the port example. `RegistrationResponseDTO` is already deleted. Also move the BUG-08 ArchUnit idea here: only `..infrastructure.redis..` may use the Redis client. `security/cookie` fits under `shared/security`.
 
