@@ -1,9 +1,9 @@
 package com.association.assofin.bootstrap;
 
+import com.association.assofin.shared.security.password.ValidPassword;
+import com.association.assofin.user.entity.User;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-import java.util.Locale;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -25,7 +25,7 @@ public record BootstrapAdminProperties(
         String email,
 
         @NotBlank(message = "is required (env ADMIN_PASSWORD)")
-        @Size(min = 12, max = 128, message = "must be between 12 and 128 characters (env ADMIN_PASSWORD)")
+        @ValidPassword(message = "must be at least 12 characters and at most 72 bytes (env ADMIN_PASSWORD)")
         String password,
 
         @DefaultValue("System") @NotBlank(message = "must not be blank (env ADMIN_FIRSTNAME)")
@@ -35,11 +35,11 @@ public record BootstrapAdminProperties(
         String lastname) {
 
     /**
-     * Trims surrounding whitespace (a common copy/paste or .env mistake) and lower-cases the email,
-     * so validation and the stored account use the same value. The password is kept as typed.
+     * Trims surrounding whitespace (a common copy/paste or .env mistake) and normalizes the email the
+     * same way as {@link User}, so validation and the stored account use the same value. The password is kept as typed.
      */
     public BootstrapAdminProperties {
-        email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        email = User.normalizeEmail(email);
         firstname = firstname == null ? null : firstname.trim();
         lastname = lastname == null ? null : lastname.trim();
     }

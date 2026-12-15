@@ -1,17 +1,11 @@
 package com.association.assofin.auth.dto.request;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotBlank;
 
+/**
+ * Login only checks that both fields are present. No format or length rules: they would reveal the
+ * password policy and lock out passwords set under an older one. A wrong value simply fails with 401.
+ */
 public record AuthenticationRequestDTO(
-        @Email(message = "Email is not well formatted")
-        @NotEmpty(message = "Email is mandatory")
-        @NotNull(message = "Email is mandatory")
-        String email,
-
-        @NotEmpty(message = "Password is mandatory")
-        @NotNull(message = "Password is mandatory")
-        @Size(min = 8, message = "Password should be 8 characters long minimum")
-        String password) {}
+        @NotBlank(message = "Email is mandatory") String email,
+        @NotBlank(message = "Password is mandatory") String password) {}

@@ -1,24 +1,21 @@
 package com.association.assofin.user.dto.request;
 
-import jakarta.validation.constraints.*;
+import com.association.assofin.shared.security.password.ValidPassword;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
+/** The email is normalized (trimmed, lower-cased) by {@code User}, not here. */
 public record CreateUserRequestDTO(
-        @NotEmpty(message = "Firstname is mandatory") @NotNull(message = "Firstname is mandatory")
-        String firstname,
+        @NotBlank(message = "Firstname is mandatory") String firstname,
+        @NotBlank(message = "Lastname is mandatory") String lastname,
 
-        @NotEmpty(message = "Lastname is mandatory") @NotNull(message = "Lastname is mandatory")
-        String lastname,
-
-        @Email(message = "Email is not well formatted")
-        @NotEmpty(message = "Email is mandatory")
-        @NotNull(message = "Email is mandatory")
+        @NotBlank(message = "Email is mandatory") @Email(message = "Email is not well formatted")
         String email,
 
-        @NotEmpty(message = "Password is mandatory")
-        @NotNull(message = "Password is mandatory")
-        @Size(min = 8, message = "Password should be 8 characters long minimum")
+        @NotBlank(message = "Password is mandatory") @ValidPassword
         String password,
 
         @NotNull(message = "Role is not set") @Positive Long roleId,
-
         @NotNull(message = "account enabled is mandatory") Boolean enabled) {}

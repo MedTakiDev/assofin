@@ -3,10 +3,10 @@ package com.association.assofin.user.entity;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.shared.persistence.AuditableEntity;
 import jakarta.persistence.*;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -20,7 +20,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(name = "uk_users_email", columnNames = "email"))
 public class User extends AuditableEntity implements UserDetails {
 
     @Id
@@ -34,42 +34,42 @@ public class User extends AuditableEntity implements UserDetails {
 
     private String firstname;
     private String lastname;
-    private LocalDate birthDate;
 
-    @Column(unique = true)
+    /** The login identifier, always stored normalized (see {@link #normalizeEmail}). */
+    @Column(nullable = false, length = 320)
     private String email;
 
     private boolean enabled;
     private boolean accountLocked;
-    private String password;
 
-    private String username; // same as LDAP sAMAccountName
-    private String domainName;
+    @Column(nullable = false)
+    private String password;
 
     @ManyToOne(fetch = FetchType.LAZY)
     private Role role;
 
     /**
      * The only way to create a user: id, version and audit dates are set by JPA, never by callers. A
-     * new account is never locked. {@code username} goes away with the LDAP fields in ARC-04.
+     * new account is never locked. The email is normalized.
      */
     @Builder
-    private User(
-            String firstname,
-            String lastname,
-            String email,
-            String password,
-            Role role,
-            boolean enabled,
-            String username) {
+    private User(String firstname, String lastname, String email, String password, Role role, boolean enabled) {
         this.firstname = firstname;
         this.lastname = lastname;
-        this.email = Objects.requireNonNull(email, "email");
+        this.email = normalizeEmail(Objects.requireNonNull(email, "email"));
         this.password = Objects.requireNonNull(password, "password");
         this.role = Objects.requireNonNull(role, "role");
         this.enabled = enabled;
         this.accountLocked = false;
-        this.username = username;
+    }
+
+    /**
+     * The one place that defines when two emails are the same account: surrounding whitespace is
+     * removed and letters are lower-cased ({@code " John@X.org "} becomes {@code john@x.org}). Use it
+     * before every lookup by email. Returns {@code null} for {@code null}.
+     */
+    public static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
     @Override

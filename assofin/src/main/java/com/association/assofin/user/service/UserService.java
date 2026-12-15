@@ -19,15 +19,14 @@ public class UserService {
     private final UserRepository userRepository;
 
     public User saveUser(CreateUserRequestDTO request) {
-        if (userRepository.existsByEmail(request.email())) {
+        if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
             throw new IllegalArgumentException("Email already exists");
         }
         var userRole = roleService.findById(request.roleId());
         User user = User.builder()
                 .firstname(request.firstname())
                 .lastname(request.lastname())
-                .username(request.firstname() + " " + request.lastname()) // handle username case in ldap approach
-                .email(request.email())
+                .email(request.email()) // normalized by User
                 .password(passwordEncoder.encode(request.password()))
                 .role(userRole)
                 .enabled(request.enabled())
@@ -46,7 +45,7 @@ public class UserService {
     @Transactional(readOnly = true)
     public UserProfileResponseDTO getProfileByUsername(String email) {
         User user = userRepository
-                .findByEmail(email)
+                .findByEmail(User.normalizeEmail(email))
                 .orElseThrow(() -> new EntityNotFoundException("User not found with email: " + email));
         return UserProfileResponseDTO.builder()
                 .id(user.getId())

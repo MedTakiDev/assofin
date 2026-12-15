@@ -98,7 +98,7 @@ class BootstrapInitializersTest {
 
         assertThat(admin.isEnabled()).isTrue();
         assertThat(admin.isAccountNonLocked()).isTrue();
-        assertThat(admin.getPassword()).isNotEqualTo(ADMIN_PASSWORD).startsWith("$2");
+        assertThat(admin.getPassword()).isNotEqualTo(ADMIN_PASSWORD).startsWith("{bcrypt}$2");
         assertThat(passwordEncoder.matches(ADMIN_PASSWORD, admin.getPassword())).isTrue();
         assertThat(admin.getCreatedAt()).as("JPA auditing fills createdAt").isNotNull();
         assertThat(admin.getCreatedBy())
@@ -146,6 +146,27 @@ class BootstrapInitializersTest {
 
         mockMvc.perform(get("/roles").param("page", "0").param("size", "20").cookie(token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void loginIgnoresEmailCaseAndSurroundingSpaces() throws Exception {
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "  ADMIN@Test.Local ", "password": "%s"}
+                                """.formatted(ADMIN_PASSWORD)))
+                .andExpect(status().isOk());
+    }
+
+    /** BCrypt rejects passwords over 72 bytes; at login that must be a plain 401, not a 500. */
+    @Test
+    void anOverlongPasswordAtLoginIsAnOrdinaryFailure() throws Exception {
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "%s", "password": "%s"}
+                                """.formatted(ADMIN_EMAIL, "x".repeat(200))))
+                .andExpect(status().isUnauthorized());
     }
 
     private Set<String> declaredPermissionNames() {

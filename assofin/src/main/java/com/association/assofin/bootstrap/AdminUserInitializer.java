@@ -70,7 +70,6 @@ public class AdminUserInitializer implements ApplicationRunner {
         User admin = User.builder()
                 .firstname(firstname)
                 .lastname(lastname)
-                .username(firstname + " " + lastname) // same convention as UserService
                 .email(email)
                 .password(passwordEncoder.encode(adminProperties.password()))
                 .role(adminRole)
