@@ -32,6 +32,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
@@ -101,6 +102,15 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test-errors/data-integrity"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.DATA_CONFLICT.getCode()))
+                .andExpect(content().string(not(containsString(SECRET))));
+    }
+
+    @Test
+    @WithMockUser
+    void staleUpdateReturns409WithoutEntityDetails() throws Exception {
+        mockMvc.perform(get("/test-errors/optimistic-lock"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.CONCURRENT_MODIFICATION.getCode()))
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -261,6 +271,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/data-integrity")
         void dataIntegrity() {
             throw new DataIntegrityViolationException(SECRET + ": duplicate key violates constraint uk_user_email");
+        }
+
+        @GetMapping("/optimistic-lock")
+        void optimisticLock() {
+            throw new ObjectOptimisticLockingFailureException(SECRET + "Role", 42L);
         }
 
         @PostMapping("/body")

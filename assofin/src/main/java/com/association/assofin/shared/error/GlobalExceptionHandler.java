@@ -11,6 +11,7 @@ import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -149,6 +150,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Data integrity violation ({})",
                 exp.getMostSpecificCause().getClass().getSimpleName());
         return build(DATA_CONFLICT, "The resource already exists or violates a constraint");
+    }
+
+    /** A save based on a stale copy (@Version): the client should reload the resource and retry. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ExceptionResponse> handleOptimisticLocking(OptimisticLockingFailureException exp) {
+        // The message names the entity class and id: never return it.
+        log.debug("Optimistic locking failure ({})", exp.getClass().getSimpleName());
+        return build(CONCURRENT_MODIFICATION, "The resource was changed by another request. Reload it and retry");
     }
 
     // =====================================================================================

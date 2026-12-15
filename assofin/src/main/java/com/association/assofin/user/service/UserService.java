@@ -6,7 +6,6 @@ import com.association.assofin.user.dto.response.UserProfileResponseDTO;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
-import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,10 +30,8 @@ public class UserService {
                 .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
                 .role(userRole)
-                .accountLocked(false)
                 .enabled(request.enabled())
-                .createdDate(LocalDate.now())
-                .build();
+                .build(); // createdDate is filled by JPA auditing
         return userRepository.save(user);
     }
 

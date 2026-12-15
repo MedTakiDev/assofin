@@ -46,6 +46,7 @@ public enum BusinessErrorCodes {
     ENTITY_ALREADY_EXISTS(409, CONFLICT, "Entity already exists"),
     ENTITY_NOT_FOUND(404, NOT_FOUND, "Entity does not exist"),
     DATA_CONFLICT(410, CONFLICT, "The request conflicts with existing data"),
+    CONCURRENT_MODIFICATION(411, CONFLICT, "The resource was changed by another request"),
 
     // Server and infrastructure
     SERVER_ERROR(500, INTERNAL_SERVER_ERROR, "Internal server error"),

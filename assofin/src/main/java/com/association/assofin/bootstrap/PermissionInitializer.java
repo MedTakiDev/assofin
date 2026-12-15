@@ -36,8 +36,7 @@ public class PermissionInitializer implements ApplicationRunner {
         int created = 0;
         for (PermissionDefinition permission : declared) {
             if (!permissionRepository.existsByName(permission.value())) {
-                permissionRepository.save(
-                        Permission.builder().name(permission.value()).build());
+                permissionRepository.save(Permission.named(permission.value()));
                 created++;
             }
         }

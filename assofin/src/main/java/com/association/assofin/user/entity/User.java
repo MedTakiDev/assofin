@@ -6,7 +6,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import lombok.*;
+import java.util.Objects;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -16,18 +20,20 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 @Getter
-@Setter
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 @Entity
 @Table(name = "users")
 @EntityListeners(AuditingEntityListener.class)
 public class User implements UserDetails {
 
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_seq")
+    @SequenceGenerator(name = "users_seq", sequenceName = "users_seq", allocationSize = 50)
     private Long id;
+
+    /** Optimistic locking: a save based on a stale copy fails instead of overwriting newer data. */
+    @Version
+    private Long version;
 
     private String firstname;
     private String lastname;
@@ -46,7 +52,7 @@ public class User implements UserDetails {
     @ManyToOne(fetch = FetchType.LAZY)
     private Role role;
 
-    // Filled by JPA auditing (@EntityListeners(AuditingEntityListener.class) on this class)
+    // Filled by JPA auditing. LocalDate -> Instant is done with the BUG-01 improvements.
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private LocalDate createdDate;
@@ -54,6 +60,29 @@ public class User implements UserDetails {
     @LastModifiedDate
     @Column(insertable = false)
     private LocalDate lastModifiedDate;
+
+    /**
+     * The only way to create a user: id, version and audit dates are set by JPA, never by callers. A
+     * new account is never locked. {@code username} goes away with the LDAP fields in ARC-04.
+     */
+    @Builder
+    private User(
+            String firstname,
+            String lastname,
+            String email,
+            String password,
+            Role role,
+            boolean enabled,
+            String username) {
+        this.firstname = firstname;
+        this.lastname = lastname;
+        this.email = Objects.requireNonNull(email, "email");
+        this.password = Objects.requireNonNull(password, "password");
+        this.role = Objects.requireNonNull(role, "role");
+        this.enabled = enabled;
+        this.accountLocked = false;
+        this.username = username;
+    }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -91,5 +120,18 @@ public class User implements UserDetails {
     @Override
     public boolean isEnabled() {
         return enabled;
+    }
+
+    /** Identity-based, like {@code Role}: the email can change, so it isn't a stable key. */
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof User other)) return false;
+        return getId() != null && getId().equals(other.getId());
+    }
+
+    @Override
+    public int hashCode() {
+        return User.class.hashCode();
     }
 }

@@ -75,7 +75,6 @@ public class AdminUserInitializer implements ApplicationRunner {
                 .password(passwordEncoder.encode(adminProperties.password()))
                 .role(adminRole)
                 .enabled(true)
-                .accountLocked(false)
                 .build();
         userRepository.save(admin);
 

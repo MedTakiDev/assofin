@@ -56,7 +56,7 @@ public class RoleService {
             throw new EntityExistsException("Role with name " + request.name() + " already exists");
         }
 
-        Role role = Role.builder().name(request.name().trim()).build();
+        Role role = Role.named(request.name().trim());
         role.replacePermissions(resolvePermissions(request.permissions()));
 
         return roleMapper.toDto(roleRepository.save(role));
@@ -73,7 +73,7 @@ public class RoleService {
             if (roleRepository.existsByNameAndIdNot(newName, id)) {
                 throw new EntityExistsException("Role with name " + newName + " already exists");
             }
-            role.setName(newName);
+            role.rename(newName);
         }
 
         if (request.permissions() != null) {

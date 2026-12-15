@@ -91,7 +91,7 @@ class AdminUserInitializerTest {
 
     @Test
     void createsAnEnabledAdminWithNormalizedEmailAndHashedPassword() {
-        Role adminRole = Role.builder().name("ADMIN").build();
+        Role adminRole = Role.named("ADMIN");
         when(userRepository.existsByRole_Name("ADMIN")).thenReturn(false);
         when(userRepository.existsByEmail("admin@assofin.local")).thenReturn(false);
         when(roleRepository.findByName("ADMIN")).thenReturn(Optional.of(adminRole));
