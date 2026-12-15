@@ -1,0 +1,8 @@
+# Commits that `git blame` should skip, so it shows who really wrote each line.
+# GitHub reads this file automatically. Locally, run once:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Use full 40-character hashes, one per line.
+
+# Spotless: first format of the whole code base (HYG-01). This commit also added the
+# formatting check to pom.xml, the README section and .gitattributes.
+6d4f8def6d7ce0c2cd5db842ff50c772ee202721
