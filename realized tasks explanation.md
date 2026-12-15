@@ -7,6 +7,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [CFG-04](#cfg-04-hard-coded-values-from-another-project-and-placeholders) | A1 | `10a38c5`, closed on paper in `09736d5` | ✅ DONE |
 | [HYG-01](#hyg-01-code-hygiene-back-end) | A2 | `6e699df` | 🟡 PARTIAL (back end done) |
 | [ARC-02](#arc-02-package-layout-and-architecture-tests) | A2 | `47b3f2e` | ✅ DONE |
+| [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) | A2 | `6d4f8de`, `b61269c` | ✅ back end done; front end in stage B6 |
+
+With HYG-01 part 2, **stage A2 is complete**. Next is stage A3 (persistence).
 
 ---
 
@@ -56,7 +59,7 @@ A search of the code (outside the `.md` files) confirmed that none of the old va
 
 ## HYG-01: Code hygiene (back end)
 
-> Stage A2 of the back-end plan (section 8). Back end done in `6e699df` (2026-12-13). Full build: 105 tests pass. Still open: the front-end items (stage B6) and running Spotless in the build.
+> Stage A2 of the back-end plan (section 8). Back end done in `6e699df` (2026-12-13). Full build: 105 tests pass. Still open: the front-end items (stage B6). Running Spotless in the build was done later, see [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings).
 
 ### The problem
 
@@ -93,7 +96,7 @@ ARC-02 moves files between packages. It's easier to move code once the dead part
 | `UserService.saveUser` | It's rewritten when `POST /users` is built | Step 1.6 (stage C1) |
 | `activate_account.html` | Deleting it leaves `templates/` empty, and Thymeleaf then logs a warning at every startup. A cleanup shouldn't add warnings | BUG-06 |
 | `TODO(BUG-11/ERR-01)` and `TODO(LOG-01)` | They're correct and point to planned work | Those issues |
-| Running Spotless in the build | It reformats every file, so it needs its own commit to keep this diff readable | Next HYG-01 commit |
+| Running Spotless in the build | It reformats every file, so it needs its own commit to keep this diff readable | Done in [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) |
 
 ### Build notes
 
@@ -221,8 +224,71 @@ The rule was also checked to make sure it isn't empty: without the exception it 
 - **No behavior change** apart from the `/roles` path. The same 105 earlier tests pass, plus the 9 new ones.
 - **Not the ARC-01 permission redesign,** for the reason above.
 - **Not the `User` entity cleanup** (the LDAP fields): that's ARC-04, in stage A3.
-- **Not Spotless formatting:** that's left over from HYG-01, and goes in its own commit.
+- **Not Spotless formatting:** that's left over from HYG-01, and was done right after, see [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings).
 
 ### In short
 
 ARC-02 gives every piece of code an obvious place, makes dependencies go one way only, and turns that into a build check. Stage A3 (persistence) and everything after it can move code without the structure drifting again.
+
+---
+
+## HYG-01, part 2: Spotless formatting and line endings
+
+> Stage A2 of the back-end plan (section 8). Done in `6d4f8de` and `b61269c` (2026-12-15). Full build: 114 tests pass, then the formatting check. This completes stage A2.
+
+### The problem
+
+CFG-05 added the **Spotless** plugin to `pom.xml`, with the Palantir Java Format style (120-character lines, 4-space indents) and `removeUnusedImports`. But it wasn't attached to any step of the build, so it only ran if someone typed `./mvnw spotless:apply` by hand. Nobody did, so it did nothing: 72 of the 74 Java files were not formatted to the project's own style.
+
+Line endings had a related problem. The repository had no `.gitattributes`, so each machine's `core.autocrlf` setting decided whether files were checked out with CRLF or LF. During this work, that caused two bursts of noise: files that showed as modified although only their line endings had changed.
+
+### Why it matters
+
+- **Code reviews show only real changes.** Without one format, every pull request mixes logic changes with someone's editor reformatting lines. That hides what actually changed, which is how bugs slip through.
+- **Nobody argues about style.** A tool decides, so reviews stop being about spaces and line breaks.
+- **Fewer merge conflicts.** Two people's editors no longer reformat the same lines differently.
+- **It's part of the readiness gate.** Section 8 says CI must block a merge on "failing tests, lint, architecture rules or coverage". Formatting is the Java half of "lint".
+- **The boilerplate sets the standard.** Every project copied from it gets the check from day one, which is far easier than adding it to a grown code base.
+
+### Why before stage A3
+
+A3 (persistence) changes many files. If the reformat came after A3, it would either be mixed into those changes or rewrite them right after. Done now, it's one large commit that changes nothing else, and every later commit stays small and readable.
+
+### What was done
+
+| Change | File | Why |
+|---|---|---|
+| One-time `./mvnw spotless:apply` | 72 Java files (+571 / −623 lines) | Brings the whole code base to the project's style in one go. Formatting only: imports in one sorted block, calls joined when they fit, unused imports removed. The same 114 tests pass |
+| `spotless:check` runs in the `verify` phase | `assofin/pom.xml` | CI runs `./mvnw verify`, so unformatted code now fails the pipeline like a failing test. `check` only reports; it never changes files |
+| LF line endings everywhere | `.gitattributes` (new) | `* text=auto eol=lf` gives every checkout LF, on Windows too, whatever the machine's `core.autocrlf` says. `*.cmd`, `*.bat` and `*.ps1` keep CRLF so they still run in Windows shells. Images, fonts and jars are marked binary |
+| Blame skips the reformat | `.git-blame-ignore-revs` (new) | Without it, `git blame` would credit 72 files to the reformat commit and hide who really wrote each line. GitHub reads the file automatically |
+| "Code formatting" section; CI table mentions the check | `README.md` | Explains `spotless:apply`, the IntelliJ plugin, the LF rule and the blame setup |
+
+### Checks
+
+- **The format is applied:** `./mvnw clean verify` passes: 114 tests, then `spotless:check`.
+- **The check really catches bad formatting:** one file was indented wrongly on purpose. `spotless:check` failed and named the file. After the file was restored, it passed again.
+- **`.gitattributes` changes nothing that's committed:** before adding it, `git ls-files --eol` showed every text file already stored as LF, and `git add --renormalize .` produced no changes.
+- **Blame works:** with the ignore file, `git blame` on the reformatted `AuthenticationService` credits its lines to the commit that first wrote them (`7b696633`, September), not to the reformat.
+
+### Decisions
+
+- **`check` in the build, `apply` by hand.** Running `apply` automatically during the build would quietly change files, and CI would never catch anything. This is the standard Spotless setup.
+- **The whole code base, not only changed files.** Spotless can use `ratchetFrom origin/main` to check only the files a change touches. That avoids one big reformat, but leaves the code inconsistent for months. That's the wrong trade for a boilerplate.
+- **Two commits were planned; the work landed in one.** The plan was a formatting-only commit, then a commit with the build rules. Both ended up in `6d4f8de`, which was already pushed, so it was kept as is: rewriting pushed history isn't worth it. The only side effect: because `.git-blame-ignore-revs` lists that commit, blame also skips its ~30 lines in `pom.xml` and `README.md`, and blame on `.gitattributes` shows the commit as unattributable.
+
+### How to use it
+
+```bash
+cd assofin
+./mvnw spotless:apply      # format before committing
+./mvnw verify              # tests, architecture rules and the formatting check
+```
+
+- **IntelliJ IDEA:** install the `palantir-java-format` plugin and enable it in *Settings → palantir-java-format*, so the editor formats the same way and the check almost never fails.
+- **Local blame:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+- **Existing checkouts:** files keep their old CRLF endings until Git rewrites them. Git ignores that difference, so nothing breaks. To switch everything to LF at once, run `git rm -r --cached -q . && git reset --hard` with a clean working tree. That second command throws away uncommitted changes.
+
+### What's left in HYG-01
+
+Only the front-end items, in stage B6: Prettier with `format` and `format:check` scripts, an `.editorconfig`, the unused `title` signal in `App`, unused imports in `auth.service.ts`, and the remaining `console.*` calls (with LOG-01).
