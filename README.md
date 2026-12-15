@@ -88,6 +88,15 @@ Production has no `.env`. The deployment platform injects these as real environm
 
 `ProductionProfileStartupTest` starts the application with exactly the required variables, so this table and the code can't drift apart.
 
+## Database migrations
+
+The schema is managed by **Flyway**, in every profile. The migrations are in `assofin/src/main/resources/db/migration` and run automatically at startup, in version order. Hibernate only validates (`ddl-auto: validate`): if the entities don't match the tables, the application stops at startup.
+
+- **To change the schema**, add a new file `V<next number>__<what_it_does>.sql` (two underscores), for example `V2__add_member_table.sql`, and change the entity in the same commit. The tests run every migration on a fresh PostgreSQL, so a mismatch fails the build.
+- **Never edit a migration that has run anywhere.** Flyway stores a checksum of each applied file and refuses to start if it changed.
+- **Seed data isn't in migrations.** Permissions, roles and the first admin come from the code at startup (`bootstrap/`).
+- **A local database created before Flyway** (by Hibernate's `ddl-auto: update`) makes startup fail with "Found non-empty schema(s) without schema history table". Recreate it once: `docker compose down -v`, then `docker compose up -d --wait`. This deletes the local data.
+
 ## Tests
 
 ```bash

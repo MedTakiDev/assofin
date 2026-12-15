@@ -5,9 +5,11 @@ import com.association.assofin.shared.persistence.AuditableEntity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
@@ -30,7 +32,8 @@ import lombok.NoArgsConstructor;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_role_permission_role_permission",
-                        columnNames = {"role_id", "permission_id"}))
+                        columnNames = {"role_id", "permission_id"}),
+        indexes = @Index(name = "idx_role_permission_permission_id", columnList = "permission_id"))
 public class RolePermission extends AuditableEntity {
 
     @Id
@@ -39,12 +42,20 @@ public class RolePermission extends AuditableEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "role_id", nullable = false, updatable = false)
+    @JoinColumn(
+            name = "role_id",
+            nullable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_role_permission_role"))
     @JsonIgnore
     private Role role;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "permission_id", nullable = false, updatable = false)
+    @JoinColumn(
+            name = "permission_id",
+            nullable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_role_permission_permission"))
     private Permission permission;
 
     RolePermission(Role role, Permission permission) {

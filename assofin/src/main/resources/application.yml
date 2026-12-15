@@ -28,6 +28,13 @@ spring:
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
 
+  # The schema belongs to Flyway (src/main/resources/db/migration), in every profile. Hibernate only
+  # checks at startup that the entities match the tables, and stops the application if they don't.
+  # Never change a migration that has run anywhere: add a new V<n>__description.sql instead.
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
   mail:
     host: ${MAIL_HOST}
     port: ${MAIL_PORT}

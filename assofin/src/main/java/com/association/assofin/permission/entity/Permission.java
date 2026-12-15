@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -23,7 +24,7 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 @Entity
-@Table(name = "permission")
+@Table(name = "permission", uniqueConstraints = @UniqueConstraint(name = "uk_permission_name", columnNames = "name"))
 public class Permission extends AuditableEntity {
 
     @Id
@@ -31,7 +32,7 @@ public class Permission extends AuditableEntity {
     @SequenceGenerator(name = "permission_seq", sequenceName = "permission_seq", allocationSize = 50)
     private Long id;
 
-    @Column(nullable = false, unique = true, updatable = false)
+    @Column(nullable = false, updatable = false)
     private String name;
 
     private Permission(String name) {

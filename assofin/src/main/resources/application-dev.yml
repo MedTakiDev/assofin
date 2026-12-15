@@ -11,12 +11,14 @@ spring:
       - optional:file:.env[.properties]
       - optional:file:../.env[.properties]
   jpa:
-    hibernate:
-      ddl-auto: update # Replaced by Flyway migrations in PER-01.
-    show-sql: true
     properties:
       hibernate:
         format_sql: true
+
+# SQL statements in the dev log only, through the logger rather than show-sql (which bypasses logging).
+logging:
+  level:
+    org.hibernate.SQL: debug
 
 application:
   security:
