@@ -9,8 +9,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [ARC-02](#arc-02-package-layout-and-architecture-tests) | A2 | `47b3f2e` | ✅ DONE |
 | [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) | A2 | `6d4f8de`, `b61269c` | ✅ back end done; front end in stage B6 |
 | [PER-02](#per-02-entity-modelling) | A3 | `166271b` | ✅ DONE |
+| [BUG-01 improvements](#bug-01-improvements-auditableentity-instant-times-and-authors) | A3 | `bbbeda6` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements → ARC-04 → PER-01 (Flyway) → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 → PER-01 (Flyway) → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -423,3 +424,127 @@ Section 8 listed stage A3 as PER-02 → PER-01 → BUG-01 improvements → ARC-0
 **PER-02 ✅ → BUG-01 improvements → ARC-04 → PER-01 (Flyway) → PER-04**
 
 The BUG-01 improvements (audit dates as `Instant`, in an `AuditableEntity` base class) and ARC-04 (removing the LDAP columns) both change the schema. If Flyway came first, its `V1` migration would be out of date right away and need `V2` and `V3` before any real data existed. With Flyway after them, `V1__init_schema.sql` describes the final schema in one readable file.
+
+---
+
+## BUG-01 improvements: AuditableEntity, Instant times and authors
+
+> Stage A3 of the back-end plan (section 8), the second persistence step. Done in `bbbeda6` (2026-12-15). 10 files, +320 / −61 lines. Full build: 139 tests pass (131 before + 8 new), then the formatting check.
+
+### Background
+
+BUG-01 itself was "JPA auditing is switched off": `@CreatedDate` was never filled, so inserts into tables with a `NOT NULL created_date` failed. That was fixed in `e6c0248` by `JpaAuditingConfig` (`@EnableJpaAuditing`). The bug was closed, but its prompt also asked for improvements that were postponed to stage A3. This step does them.
+
+### The problem
+
+| Problem | What could go wrong |
+|---|---|
+| Audit fields were `LocalDate` | Only the day was stored (`2026-12-15`). You couldn't tell which of two changes on the same day came first, or when something happened during an incident. There was also no time zone, so "the day" depended on the server's settings |
+| The same four lines were copied into `Role`, `RolePermission` and `User` | Each copy could drift (one had `insertable = false`, another might not). `Permission` had no audit fields at all. Every new entity would need the copy again |
+| Auditing read the system clock directly | A test couldn't control time, so it could only check "not null", never "the right value" |
+| Nobody was recorded as author | For an admin back office, "who changed this role's permissions?" is the first audit question, and there was no answer |
+
+### Why now, and before Flyway
+
+It renames columns (`created_date` → `created_at`, `last_modified_date` → `updated_at`) and adds new ones. If Flyway (PER-01) came first, its first migration would be out of date immediately. Doing it now means the baseline describes the final columns. It also came after PER-02, because PER-02 cleaned up the entities that now extend the new base class.
+
+### The commit, explained point by point
+
+#### 1. "New AuditableEntity (@MappedSuperclass)"
+
+```java
+@MappedSuperclass
+@EntityListeners(AuditingEntityListener.class)
+public abstract class AuditableEntity {
+    @CreatedDate      @Column(name = "created_at", nullable = false, updatable = false) Instant createdAt;
+    @CreatedBy        @Column(name = "created_by", updatable = false)                   String  createdBy;
+    @LastModifiedDate @Column(name = "updated_at")                                      Instant updatedAt;
+    @LastModifiedBy   @Column(name = "updated_by")                                      String  updatedBy;
+}
+```
+
+- **`@MappedSuperclass`** means "not a table of its own; copy these columns into each subclass's table". So each of the four tables gets the four columns.
+- **`@EntityListeners(AuditingEntityListener.class)`** is declared once here, so subclasses don't repeat it. The listener fills the fields just before insert and update.
+- **Only getters (`@Getter`), no setters.** Only auditing writes these fields. Application code can read them but can't fake a date or an author.
+- **`updatable = false` on the "created" fields.** Even if something tried, Hibernate never includes them in an `UPDATE`.
+- **Where it lives:** `shared/persistence`, next to `JpaAuditingConfig`. It's used by every feature, so it's shared code, and it depends on nothing from a feature (the ArchUnit rule from ARC-02 checks that).
+
+#### 2. "createdAt/updatedAt as Instant (timestamp with time zone)"
+
+- **`Instant`** is an exact moment on the UTC timeline, with no time zone to misread. It's the right type for "when did this happen".
+- Hibernate maps `Instant` on PostgreSQL to **`timestamp with time zone`** (`timestamptz`). Postgres stores it as UTC and converts only for display. `AuditingTest` checks this type in all four tables.
+- **`updatedAt` is also set on insert** (the Spring Data default). So "last change" always has a value, and "never updated" is simply `updatedAt == createdAt`. The old code had `insertable = false`, which left it `null` until the first update.
+- **`User.birthDate` stays a `LocalDate`.** A birth date is a calendar date, not a moment. The rule is: moments are `Instant`, calendar dates are `LocalDate`.
+
+#### 3. "Role, RolePermission, User and Permission extend it; columns renamed"
+
+- The three copied blocks (field, annotations, the listener, four imports) were removed from `Role`, `RolePermission` and `User`. Each now says `extends AuditableEntity`.
+- **`Permission` was added.** It had no audit fields. Now you can see when each permission was first created by the startup sync, which helps when a permission appears after a deployment.
+- **The names follow the type:** `created_at` and `updated_at` are the usual names for timestamps (`_date` suggests a calendar date). The prompt asked for `createdAt`/`updatedAt` too.
+- **No API change.** No DTO or mapper exposed the old fields, so nothing outside the entities and two tests used them.
+
+#### 4. "An application-wide UTC Clock, a DateTimeProvider backed by it (truncated to microseconds)"
+
+```java
+@Bean Clock clock() { return Clock.systemUTC(); }
+
+@Bean DateTimeProvider auditingDateTimeProvider(Clock clock) {
+    return () -> Optional.of(Instant.now(clock).truncatedTo(ChronoUnit.MICROS));
+}
+```
+
+- **Why a `Clock` bean.** Code that calls `Instant.now()` directly can't be tested at a precise time. With a `Clock` bean, a test swaps in its own clock (`AuditingTest` uses a `MutableClock` marked `@Primary`) and checks exact values. It's also the bean other time-dependent code (JWT expiry, for example) can use later.
+- **Why UTC.** The server's time zone must not change the stored value or the code's behaviour.
+- **Why `dateTimeProviderRef`.** By default, Spring Data auditing reads the system time itself. `@EnableJpaAuditing(dateTimeProviderRef = "auditingDateTimeProvider")` tells it to use the bean instead.
+- **Why microseconds.** Java's clock can give nanoseconds; PostgreSQL stores microseconds. Without truncation, the object in memory would hold `…123456789` while the database holds `…123457` (or `…123456`). The same row would then show two different times depending on whether it was just saved or freshly loaded. Truncating first makes both the same. `AuditingTest` checks it with a time that has microseconds.
+
+#### 5. "An AuditorAware returning the signed-in user's name or system"
+
+```java
+@Bean AuditorAware<String> auditorProvider() {
+    return () -> {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            return Optional.of(SYSTEM_AUDITOR); // "system"
+        }
+        return Optional.of(authentication.getName());
+    };
+}
+```
+
+- **Where the name comes from.** The JWT filter puts the signed-in `User` in the `SecurityContext`. `getName()` returns its username, which for `User` is the email.
+- **Why `system` and not `null`.** Some writes have no user: the startup seeding of permissions, roles and the admin account, and later scheduled jobs. `system` says that explicitly. `null` would look like a bug. `BootstrapInitializersTest` now checks that the seeded admin has `createdBy = "system"`.
+- **Why anonymous counts as `system`.** Spring Security gives unauthenticated requests an "anonymousUser" token. Recording that name would be misleading, so it's treated like "nobody".
+- **Why a string and not a link to `User`.** Shared code must not depend on the `user` feature (ArchUnit rule). A string also survives if the user is deleted. The trade-off: if a user's email changes, old rows keep the old email. That's acceptable for an audit trail, which should show what was true at the time.
+
+#### 6. The tests
+
+| Test | Type | What it proves |
+|---|---|---|
+| `JpaAuditingConfigTest` (5 tests) | Plain unit test | The time comes from the clock and is cut to microseconds; the application clock is UTC; nobody signed in → `system`; an anonymous request → `system`; a signed-in user → their name |
+| `AuditingTest` (3 tests) | Spring Boot + real Postgres, with a clock the test sets | An insert fills all four fields with the exact clock time (microseconds kept) and `system`; an update changes only `updatedAt`/`updatedBy` and records the signed-in user, while `createdAt`/`createdBy` stay; all four tables have the four columns, stored as `timestamp with time zone` |
+| `BootstrapInitializersTest` (changed) | Existing | The seeded admin has a `createdAt` and `createdBy = "system"` |
+| `RolePersistenceTest` (changed) | Existing | Its raw SQL insert uses `created_at` and `now()` |
+
+`AuditingTest` is a `@SpringBootTest`, not the `@DataJpaTest` the prompt mentions. A `@DataJpaTest` doesn't load `JpaAuditingConfig` (that's on purpose, see its comment), so it wouldn't test the real configuration. Like `RolePersistenceTest`, it isn't transactional, so every reload reads what the database really stored.
+
+### Decisions
+
+- **Every entity gets all four fields**, including `RolePermission` and `Permission`, which are never updated. One rule for every table is simpler than deciding entity by entity, and the cost is two small columns.
+- **The email, not the user id, as author** (see point 5).
+- **`created_by` is nullable in the schema.** Auditing always fills it, but rows inserted by raw SQL (tests, future migrations) don't have to invent an author.
+
+### ⚠️ What you must do locally
+
+`ddl-auto: update` adds the new columns but never removes old ones. The old `created_date` column is `NOT NULL`, and nothing fills it any more, so **every insert would fail**. Recreate the dev database once:
+
+```bash
+docker compose down -v
+```
+
+Tests aren't affected (`create-drop`). From PER-01 on, Flyway handles changes like this with a migration.
+
+### What's next
+
+ARC-04: remove the LDAP fields (`username`, `domainName`) from `User`. It's the last schema change before the Flyway baseline (PER-01).

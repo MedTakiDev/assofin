@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 20 done · 11 partial · 24 open · 2 obsolete · 1 deferred (updated 2026-12-15: PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 20 done · 11 partial · 24 open · 2 obsolete · 1 deferred (updated 2026-12-15: BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -46,7 +46,7 @@
 | [SEC-07](#sec-07) | ⬜ OPEN | Still open. Depends on the dev proxy from FE-06. |
 | [SEC-08](#sec-08) | 🟡 PARTIAL | `RedisDebugConfig` is gone. Port binding is still open. |
 | [SEC-09](#sec-09) | ⬜ OPEN | Still open. Refresh tokens moved to AUTH-01. |
-| [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`), proven by a test. Improvements remain in stage A3 of section 8. |
+| [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`). Improvements done in `bbbeda6`: `AuditableEntity`, `Instant`, a `Clock`-backed time source, `createdBy`/`updatedBy`. |
 | [BUG-02](#bug-02) | ✅ DONE | `RoleInitializer` + `AdminUserInitializer`, tested. |
 | [BUG-03](#bug-03) | ✅ DONE | Fixed for system roles (`641e42a`), proven by a test. One validation gap moved to BUG-10. |
 | [BUG-04](#bug-04) | 🟡 PARTIAL | Root cause fixed (`a5c3b50`). Principal, filter and open-in-view remain. |
@@ -843,9 +843,19 @@ Harden JwtService/JwtProperties:
 <a id="bug-01"></a>
 ### BUG-01 🔴 JPA auditing is not enabled
 
-> **✅ DONE** · Auditing works (`e6c0248`), proven by a test. Improvements remain in stage A3 of [section 8](#8-current-plan-back-end-first-feature-freeze).
+> **✅ DONE** · Auditing works (`e6c0248`), proven by a test. The stage A3 improvements are done too (`bbbeda6`, 2026-12-15). Full build: 139 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. `JpaAuditingConfig` with a `Clock`-backed `DateTimeProvider` | ✅ One application-wide `Clock` bean in UTC. The `auditingDateTimeProvider` reads it and cuts to microseconds (PostgreSQL's precision), so the value in memory equals the value read back |
+> | 2. `AuditableEntity` | ✅ In `shared/persistence`: `createdAt`/`updatedAt` (`Instant`, `timestamp with time zone`), `createdBy`/`updatedBy`. No setters; the "created" fields are `updatable = false`. `updatedAt`/`updatedBy` are also set on insert |
+> | 2b. `AuditorAware` reading the `SecurityContext` | ✅ The signed-in user's name (the email), or `system` when nobody is signed in or the request is anonymous (startup seeding) |
+> | 3. Entities extend it; duplicates removed | ✅ `User`, `Role`, `RolePermission` and also `Permission`. Columns renamed `created_date` → `created_at`, `last_modified_date` → `updated_at`. The manual `.createdDate(LocalDate.now())` in `UserService` was already removed in [PER-02](#per-02) |
+> | 4. Test on Postgres | ✅ `AuditingTest` (3 tests, `@SpringBootTest` with a clock the test controls, not `@DataJpaTest`, which wouldn't load the auditing config), plus `JpaAuditingConfigTest` (5 unit tests) |
+>
+> ⚠️ Existing dev databases must be recreated (`docker compose down -v`): `ddl-auto: update` keeps the old `NOT NULL created_date` column, and every insert would fail.
 
-**Correction:** the reported failure is fixed: `JpaAuditingConfig` enables auditing, and `BootstrapInitializersTest:84` proves `createdDate` is filled. The items below are improvements, not this bug, and stay on the plan: `AuditableEntity`, a `Clock`-backed `DateTimeProvider`, `Instant` instead of `LocalDate`, `createdBy`/`updatedBy`. `.createdDate(LocalDate.now())` at `UserService.java:37` is removed by [step 1.6](#phase-1-6).
+**Correction (historical):** the reported failure is fixed: `JpaAuditingConfig` enables auditing, and `BootstrapInitializersTest` proves the creation time is filled. ~~The items below are improvements, not this bug, and stay on the plan: `AuditableEntity`, a `Clock`-backed `DateTimeProvider`, `Instant` instead of `LocalDate`, `createdBy`/`updatedBy`. `.createdDate(LocalDate.now())` at `UserService.java:37` is removed by [step 1.6](#phase-1-6).~~ Done, see above.
 
 
 > ⚠️ **Prerequisite of [Phase 1](#phase-1), step [1.5](#phase-1-5).** Seeding the `ADMIN` role fails until auditing is enabled.
@@ -1189,7 +1199,7 @@ Design a single, standard error contract for the API:
 **Correction:**
 - Step 1: in Spring Boot 4, `flyway-core` alone doesn't auto-configure anything. Use **`spring-boot-starter-flyway`** + `flyway-database-postgresql` (both verified in the 4.1.1 BOM).
 - Step 2: don't seed through SQL. Permissions come from the code enums and the admin from env vars, and the Phase 1 initializers already do this idempotently and are tested. Flyway owns the **schema**, the initializers own the **seed**.
-- Table names are `users`, `role`, `permission`, `role_permission`. ~~`User`/`Permission`/`RolePermission` use sequences and `Role` uses IDENTITY, so the baseline must match, or do [PER-02](#per-02) first.~~ Since [PER-02](#per-02) (`166271b`), every table uses its own sequence (`users_seq`, `role_seq`, `permission_seq`, `role_permission_seq`, increment 50), `role` and `users` have a `version` column, and `role_permission` has the unique constraint `uk_role_permission_role_permission`. The baseline must create exactly these.
+- Table names are `users`, `role`, `permission`, `role_permission`. ~~`User`/`Permission`/`RolePermission` use sequences and `Role` uses IDENTITY, so the baseline must match, or do [PER-02](#per-02) first.~~ Since [PER-02](#per-02) (`166271b`), every table uses its own sequence (`users_seq`, `role_seq`, `permission_seq`, `role_permission_seq`, increment 50), `role` and `users` have a `version` column, and `role_permission` has the unique constraint `uk_role_permission_role_permission`. Since the [BUG-01](#bug-01) improvements (`bbbeda6`), all four tables also have `created_at` (`timestamptz NOT NULL`), `created_by`, `updated_at` (`timestamptz`) and `updated_by`. The baseline must create exactly these.
 - Write the baseline **last** in stage A3, after the [BUG-01](#bug-01) improvements and [ARC-04](#arc-04), which also change the schema. Then `V1` describes the final schema instead of needing `V2`/`V3` right away.
 - The test profile uses `ddl-auto: create-drop`. Change it to `validate` so tests run the real migrations.
 
@@ -1223,7 +1233,7 @@ Introduce Flyway for schema management:
 > | 2. `equals`/`hashCode` | ✅ `Permission` by its immutable `name`. `Role`, `RolePermission`, `User` by id with a constant `hashCode`, using `instanceof` and getters so Hibernate proxies compare correctly. `Role` isn't compared by name, because a role can be renamed |
 > | 3. `Permission.rolePermissions` | ✅ Already removed in [ARC-02](#arc-02) (`47b3f2e`) |
 > | 4. Unique grant + `@Version` | ✅ `uk_role_permission_role_permission` on `(role_id, permission_id)`; `@Version` on `Role` and `User`. A stale update returns **409** `CONCURRENT_MODIFICATION` (code 411), with no entity details |
-> | 5. `LocalDate` → `Instant` | ➡️ Moved to the [BUG-01](#bug-01) improvements (`AuditableEntity`), the next step of A3 |
+> | 5. `LocalDate` → `Instant` | ✅ Done with the [BUG-01](#bug-01) improvements (`AuditableEntity`, `bbbeda6`) |
 > | 6. Restricted construction | ✅ Protected no-arg constructors; `Permission.named`, `Role.named`, `role.rename`; `RolePermission` is created only by `Role`; grants are read-only from outside; `User`'s builder takes only creation fields (no id, version or dates) |
 > | 7. Unit test `replacePermissions` | ✅ `RoleTest` (13 tests, transient and saved permissions), plus `RolePersistenceTest` (3 tests on Postgres) |
 >
@@ -2433,7 +2443,7 @@ release rolls back by itself.
 |---|---|---|
 | A1 | Reproducible build and configuration | [CFG-05](#cfg-05), [CFG-02](#cfg-02), [CFG-01](#cfg-01), [CFG-03](#cfg-03), [CFG-04](#cfg-04), CI for the back end from [OPS-01](#ops-01) |
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
-| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, the [BUG-01](#bug-01) improvements, [ARC-04](#arc-04), [PER-01](#per-01), [PER-04](#per-04). Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
+| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, [ARC-04](#arc-04), [PER-01](#per-01), [PER-04](#per-04). Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | [BUG-11](#bug-11), [ERR-01](#err-01) |
 | A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
