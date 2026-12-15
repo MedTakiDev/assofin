@@ -8,8 +8,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [HYG-01](#hyg-01-code-hygiene-back-end) | A2 | `6e699df` | 🟡 PARTIAL (back end done) |
 | [ARC-02](#arc-02-package-layout-and-architecture-tests) | A2 | `47b3f2e` | ✅ DONE |
 | [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) | A2 | `6d4f8de`, `b61269c` | ✅ back end done; front end in stage B6 |
+| [PER-02](#per-02-entity-modelling) | A3 | `166271b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. Next is stage A3 (persistence).
+With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements → ARC-04 → PER-01 (Flyway) → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -292,3 +293,133 @@ cd assofin
 ### What's left in HYG-01
 
 Only the front-end items, in stage B6: Prettier with `format` and `format:check` scripts, an `.editorconfig`, the unused `title` signal in `App`, unused imports in `auth.service.ts`, and the remaining `console.*` calls (with LOG-01).
+
+---
+
+## PER-02: Entity modelling
+
+> Stage A3 of the back-end plan (section 8), the first persistence step. Done in `166271b` (2026-12-15). 15 files, +489 / −62 lines. Full build: 131 tests pass (114 before + 17 new), then the formatting check.
+
+### The problem
+
+The four entities (`User`, `Role`, `Permission`, `RolePermission`) worked, but each one was built differently, and several of those differences were real bugs waiting to happen:
+
+| Problem | Where | What could go wrong |
+|---|---|---|
+| Two ID strategies | `Role` used `IDENTITY`; the others used sequences (`User` with a generic `AUTO`) | With `IDENTITY`, the database creates the id during the `INSERT`, so Hibernate must send each insert alone to learn the id. That turns batching off. It also makes the Flyway baseline (PER-01) harder, because the schema has to mix both styles |
+| `Permission.equals/hashCode` used the `id` | `Permission` | A new permission has no id. Put it in a `HashSet`, save it, and its hash code changes. The set then looks in the wrong bucket, and `contains()` returns `false` for an object that's in it. `Role.replacePermissions` relies on exactly that kind of set |
+| No `equals/hashCode` at all | `Role`, `RolePermission`, `User` | Java's default compares memory addresses. The same database row loaded twice (or once as a Hibernate proxy) counted as two different objects |
+| No unique constraint on `(role_id, permission_id)` | `role_permission` table | Nothing stopped the same permission from being granted twice to a role, for example by two admins saving at the same moment |
+| No optimistic locking | `Role`, `User` | Two admins edit the same role. The second save silently overwrites the first one's changes ("last write wins"), and nobody is told |
+| `@Builder`, `@AllArgsConstructor` and `@Setter` on entities | all four | Any code could set an `id`, a `createdDate`, a `null` name, or replace the whole grants collection, which breaks Hibernate's `orphanRemoval` tracking |
+
+### Why it was first in stage A3
+
+The other A3 steps build on top of the entities. Flyway (PER-01) writes down the schema, so the schema must be right first. The `AuditableEntity` base class (BUG-01) gets extended by these entities, so they must already be clean. Fixing the model first means each later step touches it once.
+
+### The commit, explained point by point
+
+The commit message has five bullets. Each one is explained below: what changed, why, and the reasons behind the choice.
+
+#### 1. "One id strategy: a named sequence per table, allocationSize 50"
+
+| Entity | Before | After |
+|---|---|---|
+| `Role` | `IDENTITY` | `SEQUENCE`, `role_seq` |
+| `Permission` | sequence | `SEQUENCE`, `permission_seq` |
+| `RolePermission` | sequence | `SEQUENCE`, `role_permission_seq` |
+| `User` | `AUTO` (Hibernate picks) | `SEQUENCE`, `users_seq` |
+
+- **Why sequences.** With a sequence, Hibernate asks the database for an id *before* the insert. It can then group many inserts into one JDBC batch. `IDENTITY` makes that impossible.
+- **Why `allocationSize = 50`.** Hibernate fetches a block of 50 ids in one call and hands them out from memory. Saving 50 rows costs 1 sequence call instead of 50. Gaps in ids (for example after a restart) are normal and harmless.
+- **Why one named sequence per table.** Each table's ids are independent and easy to read, and the Flyway baseline can declare them by name. `AUTO` leaves the choice to Hibernate, and that choice changed between Hibernate versions.
+- **Why not UUIDs.** The prompt mentions UUIDv7 "if IDs are exposed publicly". Here, access to every endpoint is checked by permission, so guessing an id gives nothing. Numeric ids are smaller and faster to index. This can be revisited if a public, unauthenticated resource ever appears.
+
+#### 2. "Permission equality by its immutable name; Role, RolePermission and User by id with a constant hashCode, proxy-safe"
+
+There are two safe patterns for entity equality, and each entity got the one that fits it.
+
+**Natural key, for `Permission`.** A permission's `name` (for example `ROLE_READ`) comes from the code enums, never changes, and is unique. So two `Permission` objects are equal when they have the same name, whether or not they're saved. The column is now `updatable = false`, so the database enforces "never changes", and the hash code comes from the name, so it's the same before and after saving.
+
+**Id-based with a constant hash code, for `Role`, `RolePermission` and `User`.** These have no key that's both unique and unchangeable: a role can be renamed, and a user's email can change. The pattern Hibernate recommends for this case:
+- `equals`: two objects are equal only if both are saved and have the same id. Two unsaved objects are different, unless they're the same object.
+- `hashCode`: returns the same constant for every instance of the class (for example `Role.class.hashCode()`). That looks odd, but it's the point: the hash code can't change when the id is assigned, so the object never gets "lost" in a `HashSet`. The cost is slower lookups in large sets of the same type. Entity sets here are small (a role's grants), so it doesn't matter.
+
+**"Proxy-safe".** Hibernate often hands out a *proxy*: a generated subclass that loads the real data on first use. Two details make `equals` work with proxies:
+- `instanceof` instead of `getClass() ==`: the proxy's class is a subclass, so `getClass()` would say "different" for the same row.
+- getters (`getId()`) instead of fields (`other.id`): on a proxy, the fields are empty. Only the getter triggers loading.
+
+**"Fixes entities disappearing from a HashSet once saved".** This is the concrete bug behind bullet 2. `RoleTest` reproduces it: it adds an unsaved permission to a set, gives it an id the way saving does, and checks that `contains()` still finds it. With the old `equals/hashCode`, that check failed.
+
+#### 3. "Unique constraint on role_permission (role_id, permission_id)"
+
+```java
+@Table(name = "role_permission",
+       uniqueConstraints = @UniqueConstraint(
+           name = "uk_role_permission_role_permission",
+           columnNames = {"role_id", "permission_id"}))
+```
+
+- **Why in the database and not only in Java.** `Role.replacePermissions` and `grantPermissions` already avoid duplicates, but only inside one request. Two requests running at the same time can't see each other. Only the database sees every write, so only it can guarantee "one grant per pair".
+- **Why a name.** Without one, Postgres generates something like `ukq8x7...`. An explicit name shows up in error messages and logs, and Flyway can refer to it.
+- The join columns are also `updatable = false`: a grant links one role to one permission for its whole life. To change it, delete it and create another.
+
+#### 4. "@Version on Role and User; a stale update returns 409 CONCURRENT_MODIFICATION"
+
+- **What `@Version` does.** Each row gets a `version` number. Every update runs `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`. If someone else saved in between, the version no longer matches, no row is updated, and Hibernate throws an `OptimisticLockingFailureException`.
+- **Why on `Role` and `User` only.** They're the *aggregate roots*: the objects an admin edits as a whole. `RolePermission` rows are changed only through their `Role`. `Permission` rows never change after they're created.
+- **Why "optimistic".** Nothing is locked while someone edits. Conflicts are rare, so the check happens only at save time. Locking rows during an edit (pessimistic locking) would block other users for no reason.
+- **The 409 response.** Without a handler, the exception would reach the generic handler and return a 500, which tells the client "the server is broken". `GlobalExceptionHandler` now maps it to **409 Conflict** with the new code `CONCURRENT_MODIFICATION` (411) and the message "The resource was changed by another request. Reload it and retry". That tells the front end exactly what to do.
+- **No entity details in the response.** Hibernate's exception message contains the entity class and id. That's internal information, so it's logged at debug level only, never returned. `GlobalExceptionHandlerTest` checks that the body doesn't contain it.
+
+#### 5. "Entities can no longer be put in an invalid state"
+
+| Change | Why |
+|---|---|
+| Protected no-arg constructor (`@NoArgsConstructor(access = PROTECTED)`) | JPA needs a no-arg constructor to create objects when loading rows. `protected` lets Hibernate use it, but not application code |
+| No more class-wide `@Setter`, `@AllArgsConstructor`, `@Builder` | They let any code set `id`, `version`, audit dates or a `null` name |
+| `Permission.named(name)`, `Role.named(name)` | The only way to create them. Both reject a `null` name |
+| `role.rename(newName)` | The only way to change a role's name. `RoleService` uses it instead of a setter |
+| `RolePermission` constructor is package-private | Only `Role` can create a grant, through `replacePermissions` or `grantPermissions`. That keeps the two sides of the relationship consistent |
+| `getRolePermissions()` returns a read-only view | Callers can read the grants but can't add, remove or replace the collection. Replacing a collection that has `orphanRemoval = true` is a known Hibernate error ("A collection with cascade=all-delete-orphan was no longer referenced") |
+| `User` builder limited to creation fields | The builder sits on a private constructor that takes only first name, last name, email, password, role, enabled and username. It checks that email, password and role aren't `null`, and always starts with `accountLocked = false`. `id`, `version` and the dates can't be set |
+| "UserService no longer sets createdDate by hand" | JPA auditing fills `createdDate`. Setting it by hand duplicated that and could disagree with it |
+
+#### The tests
+
+| Test | Type | What it proves |
+|---|---|---|
+| `RoleTest` (13 tests) | Plain unit test, no database, very fast | Equality rules before and after saving; a saved permission stays findable in a `HashSet`; `replacePermissions` with unsaved and saved permissions, keeping grants that don't change and only touching the difference; `grantPermissions` adds only what's missing and never removes; the grants view can't be modified; names can't be `null`. "Saved" is simulated by setting the id with `ReflectionTestUtils` |
+| `RolePersistenceTest` (3 tests) | Spring Boot + real Postgres (Testcontainers) | A stale copy of a role can't overwrite a newer one; the database itself refuses the same grant twice, naming `uk_role_permission_role_permission`; the four sequences exist and no `IDENTITY` column is left |
+| `GlobalExceptionHandlerTest` (+1 test) | Web layer | A stale update returns 409 `CONCURRENT_MODIFICATION`, with no entity name or id in the body |
+
+`RolePersistenceTest` isn't `@Transactional` on purpose. A test transaction would hide the problem: both copies would live in the same persistence context, and the version check would never run against the database.
+
+#### Small changes in callers
+
+`PermissionInitializer`, `RoleInitializer`, `RoleService`, `AdminUserInitializer`, `UserService` and `AdminUserInitializerTest` were updated to use the factories (`Permission.named`, `Role.named`, `rename`) and to stop setting fields the entities now own (`accountLocked`, `createdDate`).
+
+### Decisions
+
+- **`Role` is compared by id, not by name.** Its name is unique, but it can be renamed. A hash code based on a changeable field brings back the exact `HashSet` bug this task fixes.
+- **`Permission.rolePermissions`** (prompt step 3) was already removed in [ARC-02](#3-removing-permissionrolepermissions), so there was nothing left to do.
+- **`LocalDate` → `Instant` was left out.** The prompt itself says it's done "via `AuditableEntity` in BUG-01". Doing it here would change the same fields twice in two commits.
+- **The LDAP fields on `User`** (`username`, `domainName`) stay until [ARC-04](#arc-04), which removes them. The new `User` builder still accepts `username` for that reason.
+
+### ⚠️ What you must do locally
+
+`application-dev.yml` uses `ddl-auto: update`. On an existing dev database, it would create the new sequences starting at 1, while rows with those ids already exist, so the next insert would fail with a duplicate key. `role` is the worst case, because it used `IDENTITY` before. Recreate the dev database once:
+
+```bash
+docker compose down -v
+```
+
+The tests aren't affected, because the test profile creates a fresh schema each run (`create-drop`). Production has no data yet; from PER-01 on, Flyway handles this kind of change.
+
+### What comes next, and why the order changed
+
+Section 8 listed stage A3 as PER-02 → PER-01 → BUG-01 improvements → ARC-04 → PER-04. It was changed to:
+
+**PER-02 ✅ → BUG-01 improvements → ARC-04 → PER-01 (Flyway) → PER-04**
+
+The BUG-01 improvements (audit dates as `Instant`, in an `AuditableEntity` base class) and ARC-04 (removing the LDAP columns) both change the schema. If Flyway came first, its `V1` migration would be out of date right away and need `V2` and `V3` before any real data existed. With Flyway after them, `V1__init_schema.sql` describes the final schema in one readable file.

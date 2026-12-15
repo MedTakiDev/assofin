@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 19 done · 11 partial · 25 open · 2 obsolete · 1 deferred (updated 2026-12-15: ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 20 done · 11 partial · 24 open · 2 obsolete · 1 deferred (updated 2026-12-15: PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -59,7 +59,7 @@
 | [BUG-11](#bug-11) | 🟡 PARTIAL | `ActivationTokenService` is gone. Two cases remain in `UserService`. |
 | [ERR-01](#err-01) | 🟡 PARTIAL | Status from catalog and field errors done. RFC 9457 and domain exceptions open. |
 | [PER-01](#per-01) | ⬜ OPEN | Still open. The dependency and seed steps below need correcting. |
-| [PER-02](#per-02) | ⬜ OPEN | Still open, unchanged. |
+| [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
 | [PER-04](#per-04) | 🟡 PARTIAL | `jakarta.transaction` is gone. Coverage and the batch query remain. |
 | [ARC-01](#arc-01) | ⬜ OPEN | Still open. `UserPermissions` was added by editing the registry, which proves the problem. |
@@ -1189,7 +1189,8 @@ Design a single, standard error contract for the API:
 **Correction:**
 - Step 1: in Spring Boot 4, `flyway-core` alone doesn't auto-configure anything. Use **`spring-boot-starter-flyway`** + `flyway-database-postgresql` (both verified in the 4.1.1 BOM).
 - Step 2: don't seed through SQL. Permissions come from the code enums and the admin from env vars, and the Phase 1 initializers already do this idempotently and are tested. Flyway owns the **schema**, the initializers own the **seed**.
-- Table names are `users`, `role`, `permission`, `role_permission`. `User`/`Permission`/`RolePermission` use sequences and `Role` uses IDENTITY, so the baseline must match, or do [PER-02](#per-02) first.
+- Table names are `users`, `role`, `permission`, `role_permission`. ~~`User`/`Permission`/`RolePermission` use sequences and `Role` uses IDENTITY, so the baseline must match, or do [PER-02](#per-02) first.~~ Since [PER-02](#per-02) (`166271b`), every table uses its own sequence (`users_seq`, `role_seq`, `permission_seq`, `role_permission_seq`, increment 50), `role` and `users` have a `version` column, and `role_permission` has the unique constraint `uk_role_permission_role_permission`. The baseline must create exactly these.
+- Write the baseline **last** in stage A3, after the [BUG-01](#bug-01) improvements and [ARC-04](#arc-04), which also change the schema. Then `V1` describes the final schema instead of needing `V2`/`V3` right away.
 - The test profile uses `ddl-auto: create-drop`. Change it to `validate` so tests run the real migrations.
 
 **Where:** `application-prod.yml` (`ddl-auto: update`, `show-sql: true`, `format_sql`).
@@ -1214,7 +1215,19 @@ Introduce Flyway for schema management:
 <a id="per-02"></a>
 ### PER-02 🟡 Entity modelling issues
 
-> **⬜ OPEN** · Still open, unchanged.
+> **✅ DONE** (2026-12-15) · `166271b`. Full build: 131 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. One ID strategy | ✅ `SEQUENCE` everywhere, one named sequence per table, `allocationSize = 50`. `Role` no longer uses IDENTITY. No UUIDs: ids aren't exposed publicly as identifiers that need to be unguessable (access is checked by permissions) |
+> | 2. `equals`/`hashCode` | ✅ `Permission` by its immutable `name`. `Role`, `RolePermission`, `User` by id with a constant `hashCode`, using `instanceof` and getters so Hibernate proxies compare correctly. `Role` isn't compared by name, because a role can be renamed |
+> | 3. `Permission.rolePermissions` | ✅ Already removed in [ARC-02](#arc-02) (`47b3f2e`) |
+> | 4. Unique grant + `@Version` | ✅ `uk_role_permission_role_permission` on `(role_id, permission_id)`; `@Version` on `Role` and `User`. A stale update returns **409** `CONCURRENT_MODIFICATION` (code 411), with no entity details |
+> | 5. `LocalDate` → `Instant` | ➡️ Moved to the [BUG-01](#bug-01) improvements (`AuditableEntity`), the next step of A3 |
+> | 6. Restricted construction | ✅ Protected no-arg constructors; `Permission.named`, `Role.named`, `role.rename`; `RolePermission` is created only by `Role`; grants are read-only from outside; `User`'s builder takes only creation fields (no id, version or dates) |
+> | 7. Unit test `replacePermissions` | ✅ `RoleTest` (13 tests, transient and saved permissions), plus `RolePersistenceTest` (3 tests on Postgres) |
+>
+> ⚠️ Existing dev databases must be recreated (`docker compose down -v`): with `ddl-auto: update`, the new sequences would start at ids that already exist. Out of scope: the LDAP fields on `User` ([ARC-04](#arc-04)).
 
 **Where:** `User.java:30` (`@GeneratedValue` AUTO → SEQUENCE), `Role.java:26` (IDENTITY), `Permission.java:20,31-40`, `RolePermission`.
 **Problem:**
@@ -2420,7 +2433,7 @@ release rolls back by itself.
 |---|---|---|
 | A1 | Reproducible build and configuration | [CFG-05](#cfg-05), [CFG-02](#cfg-02), [CFG-01](#cfg-01), [CFG-03](#cfg-03), [CFG-04](#cfg-04), CI for the back end from [OPS-01](#ops-01) |
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
-| A3 | Trustworthy persistence | [PER-02](#per-02), [PER-01](#per-01), the [BUG-01](#bug-01) improvements, [ARC-04](#arc-04), [PER-04](#per-04) |
+| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, the [BUG-01](#bug-01) improvements, [ARC-04](#arc-04), [PER-01](#per-01), [PER-04](#per-04). Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | [BUG-11](#bug-11), [ERR-01](#err-01) |
 | A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
