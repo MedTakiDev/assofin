@@ -11,8 +11,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [PER-02](#per-02-entity-modelling) | A3 | `166271b` | ✅ DONE |
 | [BUG-01 improvements](#bug-01-improvements-auditableentity-instant-times-and-authors) | A3 | `bbbeda6` | ✅ DONE |
 | [ARC-04](#arc-04-user-entity-cleanup-email-and-password-policy) | A3 | `bed3daf` | ✅ DONE |
+| [PER-01](#per-01-flyway-owns-the-schema) | A3 | the PER-01 commit (after `5e3232c`) | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -664,3 +665,117 @@ docker compose down -v
 ### What's next
 
 PER-01: Flyway. All three schema changes of A3 are now done (PER-02, BUG-01 improvements, ARC-04), so `V1__init_schema.sql` can describe the final schema, and `ddl-auto` becomes `validate` everywhere.
+
+---
+
+## PER-01: Flyway owns the schema
+
+> Stage A3 of the back-end plan (section 8), the fourth persistence step. Full build: 165 tests pass (161 before + 4 new), then the formatting check. In the build log, Flyway applies `V1` on a fresh Postgres for every test context, and Hibernate validates the result.
+
+### The problem
+
+Until now, Hibernate created and changed the database itself, from the entities (`ddl-auto: update` in dev **and production**, `create-drop` in tests):
+
+| Problem | What could go wrong |
+|---|---|
+| `update` never drops or renames anything | A renamed field leaves the old column behind. We saw it three times in stage A3: each time, the old `NOT NULL` column stayed and broke every insert, so the dev database had to be reset |
+| `update` can't migrate data | Splitting a column, filling a new required column or fixing bad rows is impossible |
+| Nobody reviews schema changes | A typo in an entity changes the production database at the next deployment, with no review and no record |
+| No way back, no history | Nobody can say which schema a given database has, or when it changed |
+| `show-sql: true` in production | Every statement goes to standard output, bypassing the logging setup: noisy, slow, and parameter values can leak |
+| Tests used `create-drop` | Tests ran against a schema that production would never have. A wrong migration couldn't be caught |
+
+### What Flyway is
+
+Flyway keeps the schema in **versioned SQL files** (`V1__init_schema.sql`, then `V2__...`, and so on). At startup, it compares them with a history table in the database (`flyway_schema_history`) and runs the ones not applied yet, in order, each exactly once. It stores a checksum of every applied file, so an edited migration is detected and startup stops.
+
+The result: the schema is code. It's reviewed in pull requests, it's the same on every machine, and the history table says exactly which version each database is at.
+
+### Why it came last in A3
+
+PER-02, the BUG-01 improvements and ARC-04 all changed the schema. Doing Flyway after them means `V1` describes the final schema in one readable file, instead of `V1` plus three corrective migrations before any real data existed. That's why the A3 order was changed.
+
+### The commit, explained point by point
+
+#### 1. "Add spring-boot-starter-flyway and flyway-database-postgresql"
+
+- **Two dependencies, both without a version:** the Spring Boot 4.1.2 BOM manages them (Flyway 12.4.0).
+- **Why the starter.** In Spring Boot 4, the auto-configuration moved into separate modules. `flyway-core` alone runs nothing at startup. The starter brings `spring-boot-flyway`, which does.
+- **Why `flyway-database-postgresql`.** Since Flyway 10, each database's support is a separate module. Without it, Flyway refuses to work with PostgreSQL.
+
+#### 2. "V1__init_schema.sql: the final stage A3 schema"
+
+**How it was written.** Hibernate was asked to export the DDL it would generate for the current entities (JPA's schema-generation script option, written to a scratch file). That export was the checklist. The migration was then written by hand, so it's readable and adds what Hibernate can't express:
+
+| Element | Why |
+|---|---|
+| 4 sequences, `increment by 50` | Must match `allocationSize = 50` in the entities (PER-02). If they differed, Hibernate would hand out ids that collide |
+| `version` columns on `role` and `users` | Optimistic locking (PER-02) |
+| `created_at`/`updated_at` as `timestamp(6) with time zone`, plus `created_by`/`updated_by` | The audit columns (BUG-01 improvements) |
+| Named constraints: `pk_*`, `uk_*`, `fk_*` | Error messages and logs show `fk_users_role`, not `FK4qu1gr772nnf6ve5af002rwya`. Later migrations can refer to them by name |
+| `idx_users_role_id`, `idx_role_permission_permission_id` | PostgreSQL doesn't index foreign key columns automatically. Without an index, "which users have this role?" scans the whole table, and deleting a role or permission scans the referencing table. Lookups by `role_id` in `role_permission` already use the unique constraint `(role_id, permission_id)`, because it starts with `role_id` |
+| `fk_role_permission_role ... on delete cascade` | Deleting a role deletes its grants. The application already does this through `orphanRemoval`; the database now does too, for any delete |
+| `fk_role_permission_permission`, `fk_users_role` (no cascade) | A permission still granted, or a role still assigned to a user, can't be deleted. Deleting it by mistake would silently remove access or orphan accounts |
+| `ck_users_email_normalized` (`email = lower(btrim(email))`) | ARC-04 made `User` store emails lower-case and trimmed. The check makes the database enforce it too, even for raw SQL. Together with `uk_users_email`, `John@x.org` and `john@x.org` can never both exist. That's why there's no separate `lower(email)` index |
+
+**What's not in it: seed data.** The prompt suggested a `V2` with roles and permissions. Permissions come from the code enums, and the first admin from the `ADMIN_*` variables. The startup initializers (`bootstrap/`) already create them idempotently and are tested. In SQL, they would be a second list to keep in step with the enums. So the rule is: **Flyway owns the structure, the code owns the seed.**
+
+**The file's header** says the rule every developer must follow: never edit a migration that has run anywhere; add a new one.
+
+#### 3. "ddl-auto: validate in every profile"
+
+```yaml
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+```
+
+- **Once, in `application.yml`.** Every profile gets it, and no profile file can quietly differ (the CFG-01 rule: shared settings live in one place).
+- **What `validate` does.** At startup, Hibernate checks that every entity has its table and columns with compatible types. If not, the application stops with a message naming the missing column. It never changes the database.
+- **Dev:** `ddl-auto: update` and `show-sql: true` are gone. SQL is still visible, through `logging.level.org.hibernate.SQL: debug`. Unlike `show-sql`, that goes through the logging system, so it can be filtered and formatted.
+- **Prod:** `ddl-auto: update`, `show-sql: true` and `format_sql` are gone. The prod file now only pins the API docs to off.
+- **Test:** `create-drop` is gone. Tests now build the database exactly like production: Flyway runs `V1`, Hibernate validates.
+
+#### 4. "Entities name the same constraints, foreign keys and indexes; users.role_id is NOT NULL"
+
+- `@UniqueConstraint(name = ...)`, `@ForeignKey(name = ...)` and `@Index(name = ...)` in the entities use the same names as the SQL. `validate` doesn't check names, but the entities stay an accurate description of the schema, and anyone reading an entity sees the same names as in error messages.
+- `Role.name` and `Permission.name` moved from `@Column(unique = true)`, which gets a random name, to named `@UniqueConstraint`s.
+- **`users.role_id NOT NULL`.** Since PER-02, `User`'s constructor requires a role, but the column allowed `NULL`. Now the mapping (`optional = false`, `nullable = false`) and the database agree.
+
+#### 5. "MigrationTest"
+
+| Test | What it proves |
+|---|---|
+| `everyMigrationIsAppliedSuccessfully` | `flyway_schema_history` lists version 1, and no migration failed |
+| `theDatabaseRefusesAnEmailThatIsNotNormalized` | A raw `INSERT` of `Mixed.Case@Example.org` fails on `ck_users_email_normalized` |
+| `aRoleStillAssignedToAUserCannotBeDeleted` | Deleting `ADMIN` fails on `fk_users_role` |
+| `deletingARoleDeletesItsGrants` | After deleting a test role, it has no grants left (`on delete cascade`) |
+
+There's no separate "Hibernate accepts the schema" test, because every `@SpringBootTest` already proves it: with `validate`, the application context wouldn't start otherwise. `RolePersistenceTest`, `UserPersistenceTest` and `AuditingTest` now check sequence names, columns and types on the **migrated** schema, no longer on Hibernate's generated one.
+
+#### 6. "README: Database migrations section"
+
+How to add `V2__...` (and change the entity in the same commit), why an applied migration must never be edited, why seed data isn't in migrations, and what to do with an old local database.
+
+### Decisions
+
+- **Hand-written `V1`, with Hibernate's export as a checklist.** A raw export would carry random constraint names, no indexes and no delete rules.
+- **No `baselineOnMigrate`.** It tells Flyway "this non-empty database is already at version 1". No environment has data to keep, and turning it on could make Flyway accept a database with the wrong schema without complaint.
+- **`open-in-view: false` isn't here.** It's a request-handling setting, not a schema one, and it belongs to BUG-04 (stage A6).
+- **Flyway's `clean` stays disabled** (the Spring Boot default), so no command can wipe a database through the application.
+
+### ⚠️ What you must do locally (one last time)
+
+A database created earlier by `ddl-auto` has tables but no `flyway_schema_history`. Flyway refuses to guess and startup stops with *"Found non-empty schema(s) without schema history table"*. Recreate it once:
+
+```bash
+docker compose down -v
+docker compose up -d --wait
+```
+
+From now on, schema changes arrive as migrations, so these resets are over.
+
+### What's next
+
+PER-04, the last step of stage A3.

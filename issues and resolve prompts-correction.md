@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 21 done · 11 partial · 23 open · 2 obsolete · 1 deferred (updated 2026-12-15: ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 22 done · 11 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -58,7 +58,7 @@
 | [BUG-10](#bug-10) | ⬜ OPEN | Still open. No DELETE endpoint, no system-role protection. |
 | [BUG-11](#bug-11) | 🟡 PARTIAL | `ActivationTokenService` is gone. Two cases remain in `UserService`. |
 | [ERR-01](#err-01) | 🟡 PARTIAL | Status from catalog and field errors done. RFC 9457 and domain exceptions open. |
-| [PER-01](#per-01) | ⬜ OPEN | Still open. The dependency and seed steps below need correcting. |
+| [PER-01](#per-01) | ✅ DONE | Flyway `V1__init_schema.sql`, `ddl-auto: validate` in every profile, `show-sql` gone from prod. Tests run the real migrations. |
 | [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
 | [PER-04](#per-04) | 🟡 PARTIAL | `jakarta.transaction` is gone. Coverage and the batch query remain. |
@@ -66,7 +66,7 @@
 | [ARC-02](#arc-02) | ✅ DONE | `47b3f2e`. `shared/`, `bootstrap/`, no `infrastructure/`; `/roles`; 9 ArchUnit rules. One cycle exception left for ARC-01. |
 | [ARC-03](#arc-03) | 🗑️ OBSOLETE | Redis was removed. **Keep the lesson when it returns.** |
 | [ARC-04](#arc-04) | ✅ DONE | `bed3daf`: LDAP fields removed, email normalized, one password policy (12 characters to 72 bytes), `DelegatingPasswordEncoder`. |
-| [CFG-01](#cfg-01) | ✅ DONE | `104930f`, with the simple approach. `ddl-auto`/`show-sql` in prod left to PER-01. |
+| [CFG-01](#cfg-01) | ✅ DONE | `104930f`, with the simple approach. `ddl-auto`/`show-sql` in prod left to PER-01, now done. |
 | [CFG-02](#cfg-02) | ✅ DONE | `687e7c1`. Secret scanning handed over to OPS-01. |
 | [CFG-03](#cfg-03) | ✅ DONE | `f22721d` and `a97068c`. Images pinned, healthchecks, ports on `127.0.0.1`. Backend and frontend services handed over to OPS-01 step 1. |
 | [CFG-04](#cfg-04) | ✅ DONE | `10a38c5`. Mail copy, subjects and `FRONTEND_BASE_URL` handed over to BUG-06. |
@@ -1194,7 +1194,16 @@ Design a single, standard error contract for the API:
 <a id="per-01"></a>
 ### PER-01 🟠 Schema managed by Hibernate in production
 
-> **⬜ OPEN** · Still open. The dependency and seed steps below need correcting.
+> **✅ DONE** (2026-12-15) · The PER-01 commit, after `5e3232c`. Full build: 165 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt step (as corrected below) | Result |
+> |---|---|
+> | 1. Dependencies and `V1__init_schema.sql` | ✅ `spring-boot-starter-flyway` + `flyway-database-postgresql` (Flyway 12.4.0 from the Boot 4.1.2 BOM). `V1` was written by hand, using Hibernate's exported DDL as a reference. It has the per-table sequences (`increment by 50`), the `version` and audit columns, named primary/unique/foreign keys, indexes `idx_users_role_id` and `idx_role_permission_permission_id`, `on delete cascade` from a role to its grants (deleting a role or permission still in use is refused), and `ck_users_email_normalized`. No `lower(email)` index: the check keeps emails lower-case, so `uk_users_email` is enough |
+> | 2. Seed in SQL | ❌ Not done, on purpose (see the correction): permissions, roles and the admin stay in `bootstrap/` |
+> | 3. `validate` everywhere, no `show-sql` in prod | ✅ `ddl-auto: validate` once in `application.yml` for every profile. Prod has no `show-sql`/`format_sql`. Dev logs SQL through `logging.level.org.hibernate.SQL: debug` |
+> | 4. Test against a fresh Postgres | ✅ The test profile no longer uses `create-drop`, so every Spring test runs the migrations and Hibernate validates them. `MigrationTest` (4 tests) checks the history table, the email check and both delete rules |
+>
+> **Also:** the entities now name the same constraints, foreign keys and indexes as the SQL, and `users.role_id` is `NOT NULL`. README has a "Database migrations" section. Not done: `open-in-view: false` (belongs to [BUG-04](#bug-04)), `baselineOnMigrate` (no environment has data, and it could hide a wrong database). ⚠️ A local database created by `ddl-auto` makes startup stop ("non-empty schema without schema history table"): recreate it once with `docker compose down -v`.
 
 **Correction:**
 - Step 1: in Spring Boot 4, `flyway-core` alone doesn't auto-configure anything. Use **`spring-boot-starter-flyway`** + `flyway-database-postgresql` (both verified in the 4.1.1 BOM).
@@ -2453,7 +2462,7 @@ release rolls back by itself.
 |---|---|---|
 | A1 | Reproducible build and configuration | [CFG-05](#cfg-05), [CFG-02](#cfg-02), [CFG-01](#cfg-01), [CFG-03](#cfg-03), [CFG-04](#cfg-04), CI for the back end from [OPS-01](#ops-01) |
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
-| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, [PER-01](#per-01), [PER-04](#per-04). Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
+| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, [PER-04](#per-04). Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | [BUG-11](#bug-11), [ERR-01](#err-01) |
 | A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
