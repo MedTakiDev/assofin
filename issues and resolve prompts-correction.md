@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 23 done · 10 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-23: PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 24 done · 9 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-23: BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -56,8 +56,8 @@
 | [BUG-08](#bug-08) | ✅ DONE | Fixed in `8092269`. The ArchUnit rule moves to ARC-02. |
 | [BUG-09](#bug-09) | ⬜ OPEN | Still open: `@Min(20)` and primitive `int`. |
 | [BUG-10](#bug-10) | ⬜ OPEN | Still open. No DELETE endpoint, no system-role protection. |
-| [BUG-11](#bug-11) | 🟡 PARTIAL | `ActivationTokenService` is gone. Two cases remain in `UserService`. |
-| [ERR-01](#err-01) | 🟡 PARTIAL | Status from catalog and field errors done. RFC 9457 and domain exceptions open. |
+| [BUG-11](#bug-11) | ✅ DONE | `157a6d5`: `BusinessException` hierarchy, one handler using the catalog status, no generic exceptions in services (ArchUnit). |
+| [ERR-01](#err-01) | 🟡 PARTIAL | Status from catalog, field errors and the `BusinessException` hierarchy (BUG-11) done. RFC 9457 open. |
 | [PER-01](#per-01) | ✅ DONE | Flyway `V1__init_schema.sql`, `ddl-auto: validate` in every profile, `show-sql` gone from prod. Tests run the real migrations. |
 | [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
@@ -1132,9 +1132,19 @@ Clean up the Role API:
 <a id="bug-11"></a>
 ### BUG-11 🟡 `IllegalArgumentException` for business rules
 
-> **🟡 PARTIAL** · `ActivationTokenService` is gone. Two cases remain in `UserService`.
+> **✅ DONE** (2026-12-23) · `157a6d5`. Full build: 181 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt item | Result |
+> |---|---|
+> | Domain exception hierarchy | ✅ `shared/error/BusinessException` (abstract, carries a `BusinessErrorCodes` entry and a client-safe message), `ResourceNotFoundException` (404 `ENTITY_NOT_FOUND`) and `ResourceAlreadyExistsException` (409 `ENTITY_ALREADY_EXISTS`). One `@ExceptionHandler(BusinessException.class)` takes the status from the code. This is the hierarchy of [ERR-01](#err-01) step 2, without the format change |
+> | `EmailAlreadyUsedException` (409 or silent 202) | ✅ As `ResourceAlreadyExistsException`, **409**: only an admin creates users, so it reveals nothing to an outsider (documented in `UserService`). The silent 202 was for self-registration, which no longer exists |
+> | `InvalidActivationTokenException` | ➖ Not needed: activation was removed in Phase 1 |
+> | Convert every `new IllegalArgumentException` / `new RuntimeException` | ✅ `UserService` (duplicate email, unknown id: 500 → 409/404), `MailService` (`RuntimeException` → Spring's `MailPreparationException`, now 503 via a `MailException` handler). `RoleService` and `UserService` no longer throw JPA's `EntityNotFoundException`/`EntityExistsException`; those handlers stay for Hibernate's own throws but return only the catalog text (their message names internal classes). Startup checks (`*Properties`, initializers) keep `IllegalArgumentException`/`IllegalStateException`, as the correction says |
+> | Tests for each mapped status | ✅ `RoleErrorsTest` (409, 404, 404 over HTTP), `UserServiceTest` (3), `GlobalExceptionHandlerTest` (+3). ArchUnit rule `servicesAndControllersThrowBusinessExceptions`, broken once on purpose to check it fails |
+>
+> The response format is unchanged; RFC 9457 and string codes come with [ERR-01](#err-01).
 
-**Correction:** the remaining cases are `UserService.java:25` and `:48`. `MailService` also wraps in `RuntimeException`. The startup checks in `AuthCookieProperties` are correct uses of `IllegalArgumentException` and must stay.
+**Correction (historical):** the remaining cases are `UserService.java:25` and `:48`. `MailService` also wraps in `RuntimeException`. The startup checks in `AuthCookieProperties` are correct uses of `IllegalArgumentException` and must stay.
 
 **Where:** `UserService.java:27,51`, `ActivationTokenService.java:42,53`.
 **Problem:** These fall into the catch-all handler and become 500 with the raw message ("Email already exists"). They should be 409/400/404.
@@ -1157,7 +1167,7 @@ Add tests for each mapped status.
 
 **Correction: done by SEC-03:** `httpStatus` is used, the security handlers use catalog codes, the `errors` map is filled, and there is an `errorId` for 5xx.
 
-**Still open:** `ProblemDetail` (RFC 9457), the `BusinessException` hierarchy, stable string codes, the `exceptionDec` typo, `timestamp`, `MessageSource`, and the `handler` package rename.
+**Still open:** `ProblemDetail` (RFC 9457), ~~the `BusinessException` hierarchy~~ (done in [BUG-11](#bug-11), `157a6d5`), stable string codes, the `exceptionDec` typo, `timestamp`, `MessageSource`, and the `handler` package rename.
 
 **Correction to the prompt:** step 1 says `spring.mvc.problemdetails.enabled=true`. Don't set it: `GlobalExceptionHandler` already extends `ResponseEntityExceptionHandler`, so remove the `handleExceptionInternal` conversion instead. In step 4, the frontend isn't reading any of this yet, so migrate both sides in one change.
 
@@ -2472,7 +2482,7 @@ release rolls back by itself.
 | A1 | Reproducible build and configuration | [CFG-05](#cfg-05), [CFG-02](#cfg-02), [CFG-01](#cfg-01), [CFG-03](#cfg-03), [CFG-04](#cfg-04), CI for the back end from [OPS-01](#ops-01) |
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
-| A4 | One error contract | [BUG-11](#bug-11), [ERR-01](#err-01) |
+| A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, [ERR-01](#err-01) |
 | A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |

@@ -13,8 +13,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [ARC-04](#arc-04-user-entity-cleanup-email-and-password-policy) | A3 | `bed3daf` | ✅ DONE |
 | [PER-01](#per-01-flyway-owns-the-schema) | A3 | `f79c327` | ✅ DONE |
 | [PER-04](#per-04-transaction-boundaries) | A3 | `c4abc23` | ✅ DONE |
+| [BUG-11](#bug-11-business-failures-as-domain-exceptions) | A4 | `157a6d5` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. Next is stage A4 (BUG-11, ERR-01). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. Stage A4 (one error contract) has started: BUG-11 ✅ → ERR-01. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -885,3 +886,110 @@ The second rule checks both `beAnnotatedWith` (class level) and "depends on `Tra
 ### What's next
 
 Stage A4, one error contract: BUG-11, then ERR-01.
+
+---
+
+## BUG-11: Business failures as domain exceptions
+
+> Stage A4 of the back-end plan (section 8), the first error-contract step. Done in `157a6d5` (2026-12-23). 11 files, +309 / −26 lines. Full build: 181 tests pass (171 before + 10 new), then the formatting check.
+
+### The problem
+
+`GlobalExceptionHandler` turns each exception type into a status and a body. Exceptions it doesn't recognise fall into the catch-all handler and become **500 "Internal server error"**. Several expected business failures were thrown with types it didn't recognise, or with types whose message isn't safe to return:
+
+| Where | Thrown | Client got | Should be |
+|---|---|---|---|
+| `UserService.saveUser`, duplicate email | `IllegalArgumentException("Email already exists")` | 500 | 409 |
+| `UserService.findById`, unknown id | `IllegalArgumentException("User not found")` | 500 | 404 |
+| `MailService`, mail can't be built | `RuntimeException(e)` | 500 (the 503 mail handler only matched `MessagingException`, now wrapped) | 503 |
+| `RoleService`, `UserService` profile | JPA's `EntityNotFoundException` / `EntityExistsException` | 404 / 409 with the exception's message | 404 / 409, but… |
+
+The last row worked, but by accident: the handler returned `exp.getMessage()` because our services wrote that message. **Hibernate throws the same types itself**, for example `Unable to find com.association.assofin.role.entity.Role with id 5`. That message would have reached the client, revealing class names and the package structure. The handler even had a `TODO(BUG-11/ERR-01)` saying so.
+
+Why it matters: a 500 tells the client "the server is broken, retry later", so the front end can't show "this email is already used". It also pollutes the error logs with stack traces for normal situations, which hides the real bugs.
+
+### The commit, explained point by point
+
+#### 1. "New BusinessException, ResourceNotFoundException (404), ResourceAlreadyExistsException (409)"
+
+```java
+public abstract class BusinessException extends RuntimeException {
+    private final BusinessErrorCodes code;
+    protected BusinessException(BusinessErrorCodes code, String message) { ... }
+}
+
+public class ResourceNotFoundException extends BusinessException {
+    public ResourceNotFoundException(String message) { super(ENTITY_NOT_FOUND, message); }
+}
+```
+
+- **Abstract base, concrete subclasses.** Code throws a meaningful type (`ResourceNotFoundException`), never the base. A new kind of failure is a new subclass with its catalog code; nothing else changes.
+- **It carries its catalog entry.** The status (404, 409) isn't written anywhere else: it comes from `BusinessErrorCodes.getHttpStatus()`.
+- **The message is a contract.** It goes to the client as is, so the Javadoc says: write it for a user, never put SQL, class names or other users' data in it. Both arguments are `requireNonNull`.
+- **Unchecked** (`RuntimeException`), like every Spring exception, so it rolls back the transaction by default (PER-04) and doesn't clutter signatures.
+- **Where it lives:** `shared/error`, next to the catalog and the handler. Features depend on `shared`, never the other way (ARC-02 rule).
+- **Why only two subclasses.** They cover every case in the code today. The feature freeze says: don't add `InvalidActivationTokenException` for a feature that no longer exists, or a `BusinessRuleViolationException` nobody throws yet.
+
+#### 2. "One handler takes the status from the code"
+
+```java
+@ExceptionHandler(BusinessException.class)
+public ResponseEntity<ExceptionResponse> handleBusiness(BusinessException exp) {
+    return build(exp.getCode(), exp.getMessage());
+}
+```
+
+Spring picks the closest matching handler, so every subclass, present and future, lands here. `build` uses the catalog entry for both the status and `businessCode`, so a handler can no longer return a status that contradicts the catalog (one of the ERR-01 complaints).
+
+#### 3. "UserService: duplicate email and unknown id are now 409 and 404"
+
+- Duplicate email → `ResourceAlreadyExistsException("A user with this email already exists")`.
+- Unknown id → `ResourceNotFoundException("User with id 42 not found")`.
+- Profile lookup → `ResourceNotFoundException("User not found")`, without the email in the message. The email comes from the caller; echoing input back in error messages is a habit worth avoiding.
+- **Why 409 and not a silent success.** The prompt suggested hiding duplicates (a 202 either way) to stop account enumeration, which is when an outsider learns which emails have accounts. That mattered for self-registration, which Phase 1 removed. Creating users is admin-only, and an admin may see which accounts exist. A comment in the code records this.
+
+#### 4. "RoleService: the JPA exceptions it threw are replaced"
+
+Its six throws (`findByName`, `findById`, `save`, `updateRole` twice, `resolvePermissions`) now use the two domain exceptions. The client sees the same status codes and messages as before, but they no longer depend on the JPA handlers returning `getMessage()`.
+
+#### 5. "JPA's own exceptions return only the catalog text"
+
+The `EntityNotFoundException` and `EntityExistsException` handlers stay, because Hibernate can still throw them (for example when a lazy reference points to a deleted row). They now log the type at debug level and return the catalog description ("Entity does not exist"), **never the message**. The test sends a message with `SECRET-DETAIL` and the full class name and checks neither appears in the response.
+
+#### 6. "MailService: RuntimeException replaced by MailPreparationException"
+
+- `MessagingException` is checked, so `MailService` had to wrap it, and it used a plain `RuntimeException`.
+- Now it throws Spring's own `MailPreparationException` (a subclass of `MailException`, which `JavaMailSender.send` already throws for delivery failures).
+- The mail handler now covers `MessagingException` **and** `MailException`: 503 `MAIL_SERVICE_UNAVAILABLE`, an `errorId`, and the SMTP details only in the log.
+- `sendAccountActivationEmail` is `@Async` and unused today (BUG-06). Once the method runs synchronously in a request (an invitation email, for example), its failure becomes a proper 503.
+
+#### 7. "ArchitectureTest: services and controllers may not throw generic exceptions"
+
+```java
+noClasses().that().resideInAnyPackage("..service..", "..controller..")
+        .should().callConstructorWhere(<RuntimeException, IllegalArgumentException,
+                                        EntityNotFoundException, EntityExistsException>)
+```
+
+- It checks **constructor calls**, so it catches `throw new IllegalArgumentException(...)` whatever the method.
+- **`IllegalStateException` stays allowed.** It means "this can't happen": a bug, for which 500 is the honest answer. `AuthenticationService` uses it when login returns an unexpected principal type.
+- **Startup code isn't covered**, on purpose: `*Properties` classes and `bootstrap/` initializers stop the application on bad configuration, and `IllegalArgumentException`/`IllegalStateException` are correct there. The issue's correction says the same.
+- **Tested by breaking it:** `IllegalArgumentException` was put back into `UserService.saveUser` temporarily, the rule failed naming that method, and the file was restored.
+
+#### 8. The tests
+
+| Test | Type | What it proves |
+|---|---|---|
+| `RoleErrorsTest` (3 tests) | Real HTTP on Postgres, `@WithMockUser` with the role permissions | Creating `ADMIN` again → 409 with the message; updating role 999999999 → 404; granting `no::such` → 404 |
+| `UserServiceTest` (3 tests) | Unit, mocked repository | Duplicate email (given as `" Jane@Example.ORG"`, so normalization is checked too) → `ResourceAlreadyExistsException`, nothing saved; unknown id → 404 message; unknown profile → "User not found", no email echoed |
+| `GlobalExceptionHandlerTest` (+3 tests) | MockMvc with the test-only `ThrowingController` | Business exceptions take status and code from the catalog; Hibernate-style JPA messages never leak; Spring `MailSendException` → 503 without SMTP details |
+
+### Decisions
+
+- **The response format doesn't change** (`businessCode`, `exceptionDec`, `errorMessage`). Switching to RFC 9457 `ProblemDetail` with stable string codes is ERR-01. BUG-11 makes every business failure go through one handler and the catalog, so ERR-01 changes the format in one place.
+- **An unknown permission in a role request stays 404.** That was the existing behaviour. Whether it should be 400 (the request is invalid) is a contract decision for ERR-01.
+- **No `EmailAlreadyUsedException`.** A generic "already exists" with a clear message covers it, and keeps the hierarchy small.
+
+### What's next
+
+ERR-01: one standard error format (RFC 9457 Problem Details), stable string codes, the `exceptionDec` typo, shared security handler bodies, and the Angular interceptor. It finishes stage A4.
