@@ -18,8 +18,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [ARC-01](#arc-01-self-registering-permissions-one-format) | A5 | `327c94b` | ✅ DONE |
 | [BUG-09](#bug-09-get-roles-works-without-parameters) | A5 | `065ac4d` | ✅ DONE |
 | [BUG-10](#bug-10-role-management-patch-delete-and-protected-system-roles) | A5 | `4b16225` | ✅ DONE |
+| [PER-03](#per-03-constant-query-count-for-get-roles) | A5 | `10a1468` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Stage A5 (extensible authorization) has started (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Next is stage A6 (hardened authentication). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1441,3 +1442,91 @@ The `@NotNull` are gone; `name` keeps `@Size(min = 1, max = 50)` and the pattern
 ### What's next
 
 PER-03, the last step of stage A5: the N+1 queries when listing roles and building authorities, and the JWT filter that loads the user from the database on every request.
+
+---
+
+## PER-03: Constant query count for GET /roles
+
+> Stage A5 of the back-end plan (section 8), the fourth and last step. Done in `10a1468` (2026-12-24), back end only. 4 files, +179 / −1 lines. Full build: 244 tests pass (240 before + 4 new), then the formatting check. **This completes stage A5.**
+
+### The problem: N+1
+
+`GET /roles` loaded one page of roles with one query. Then `RoleMapper.toDto` read each role's `rolePermissions` (a lazy collection: **one query per role**) and each grant's `permission` (a lazy reference: one query per permission not yet loaded). The "1" query brings N rows, and then N more queries follow: the classic **N+1**.
+
+It's invisible in development, with two roles. With 20 roles on a page it was 30 statements per call, and the number grows with the page size and with every new lazy association. Nothing measured it.
+
+The issue also mentioned the JWT filter, which loads the user from the database on every authenticated request.
+
+### The commit, explained point by point
+
+#### 1. "Two-step fetch"
+
+```java
+@Query("select r.id from Role r")
+Page<Long> findPageOfIds(Pageable pageable);                          // 1. ids + count
+
+@EntityGraph(attributePaths = {"rolePermissions", "rolePermissions.permission"})
+@Query("select r from Role r where r.id in :ids")
+List<Role> findAllWithPermissionsByIdIn(@Param("ids") Collection<Long> ids);   // 2. full roles
+```
+
+- **Why not one query with `join fetch` and a page?** A page is `limit 20` in SQL, but joining a collection multiplies the rows (one row per grant), so "20 rows" isn't "20 roles". Hibernate knows this: it then fetches **all** rows and pages in memory, only logging a warning (`HHH90003004`). That is a slow, silent bug on a big table. The build log was checked: no such warning.
+- **Step 1** pages only the ids, with the sort from BUG-09 applied by Spring Data, so `limit` and `order by` are correct. Spring Data adds the count query when it needs the total.
+- **Step 2** loads exactly those roles, with their grants and permissions, in one query (the entity graph turns the lazy associations into joins).
+- **Order.** `where id in (...)` returns rows in any order, so the service builds an id → role map and uses `ids.map(loaded::get)`: the page keeps the order of step 1.
+- **An empty page** (`page=1000`) skips step 2: no query with an empty `in ()`.
+
+Result: **2 statements, or 3 when the total count is needed, whatever the page size.**
+
+#### 2. "hibernate.default_batch_fetch_size=50 as a global safety net"
+
+When code touches a lazy association that wasn't fetched, Hibernate now loads it for up to 50 owners at once (`where role_id in (?, ?, ...)`) instead of one query each. It doesn't replace explicit fetching on hot paths (the role list uses the entity graph), but it limits the damage of the next forgotten one anywhere in the application, from N queries down to N/50.
+
+#### 3. "JWT filter unchanged on purpose"
+
+The issue offered two ways to skip the per-request user load: trust the authorities in the token, or cache the user. The correction said to keep the load, and it's kept:
+- It's what makes **disabling a user, or changing a role's permissions, take effect on the next request**. With trusted tokens, a removed permission stays usable until the token expires; a cache needs reliable invalidation on every change.
+- It's **one query**: `UserRepository.findByEmail` already has an entity graph for role, grants and permissions (done earlier for `User.getAuthorities()`). The new test proves it.
+- A cache can come later, if a measurement ever shows this query matters.
+
+#### 4. The tests (`RoleQueryCountTest`)
+
+Hibernate statistics (`hibernate.generate_statistics`) are switched on **for this test class only**, through `@SpringBootTest(properties = ...)`; its per-session log line is turned off. `Statistics.getPrepareStatementCount()` counts every SQL statement sent; each measurement clears it first. No extra library was needed (the prompt suggested datasource-proxy or Hypersistence).
+
+`@BeforeEach` makes sure there are at least 25 roles, each holding every permission, so pages of 20 are full and every role has several grants.
+
+| Test | What it proves |
+|---|---|
+| `aPageOf20CostsTheSameStatementsAsAPageOf2` | The count doesn't grow with the page size, and is at most 3 |
+| `sortingDoesNotAddStatements` | Sorting by name costs the same as by id |
+| `aPagePastTheEndSkipsTheSecondQuery` | At most 2 statements, empty content |
+| `anAuthenticatedRequestAddsOneStatementForTheUser` | Logging in for real and calling with the cookie costs exactly one statement more than the same call with a mock user: the JWT filter's user load is a single query |
+
+**Does the test really catch an N+1?** The old service code was put back temporarily and the test run against it:
+
+| Code | Page of 2 | Page of 20 | Test |
+|---|---|---|---|
+| Before | 12 | 30 | fails (not equal) |
+| Before, with only the batch size | 4 | 4 | fails (more than 3) |
+| Now | 3 | 3 | passes |
+
+(A first attempt left the new queries in place next to the old line; the roles were then already loaded in the same session, and the old line looked free. It was redone by replacing the whole block.) Both files were restored afterwards, checked with `git diff`.
+
+### Decisions
+
+- **Both steps of prompt item 1**: the two-step fetch for the endpoint, and the batch size for everything else.
+- **Hibernate's own statistics** rather than a new test dependency.
+- **No user cache** (see point 3).
+
+### Stage A5 in summary
+
+| Step | Commit | What it gave the boilerplate |
+|---|---|---|
+| ARC-01 | `327c94b` | Permissions registered by each feature, one `domain:action` format, `@RequiresPermission` |
+| BUG-09 | `065ac4d` | Paging that works without parameters, whitelisted sorting, a shared `PageResponse<T>` |
+| BUG-10 | `4b16225` | PATCH semantics, role-name rules, DELETE, protected system roles |
+| PER-03 | `10a1468` | A constant, tested query count for the role list |
+
+### What's next
+
+Stage A6, hardened authentication: BUG-04, BUG-05, SEC-09, AUTH-01 (back end), SEC-06, SEC-08.

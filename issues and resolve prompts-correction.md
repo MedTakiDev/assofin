@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 28 done · 8 partial · 19 open · 2 obsolete · 1 deferred (updated 2026-12-24: BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 29 done · 8 partial · 18 open · 2 obsolete · 1 deferred (updated 2026-12-24: PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -54,13 +54,13 @@
 | [BUG-06](#bug-06) | ⏸️ DEFERRED | No mail is sent today. Applies only when mail returns. |
 | [BUG-07](#bug-07) | 🗑️ OBSOLETE | The activation flow was removed in Phase 1. |
 | [BUG-08](#bug-08) | ✅ DONE | Fixed in `8092269`. The ArchUnit rule moves to ARC-02. |
-| [BUG-09](#bug-09) | ✅ DONE | `065ac4d`: `GET /roles` works without parameters, whitelisted sort, shared `PageResponse<T>`. N+1 left to PER-03. |
+| [BUG-09](#bug-09) | ✅ DONE | `065ac4d`: `GET /roles` works without parameters, whitelisted sort, shared `PageResponse<T>`. N+1 fixed by PER-03 (`10a1468`). |
 | [BUG-10](#bug-10) | ✅ DONE | `4b16225`: PATCH semantics, role-name rules, `DELETE /roles/{id}`, system roles protected (V3 `system` column). |
 | [BUG-11](#bug-11) | ✅ DONE | `157a6d5`: `BusinessException` hierarchy, one handler using the catalog status, no generic exceptions in services (ArchUnit). |
 | [ERR-01](#err-01) | ✅ DONE | `ae36534`: RFC 9457 Problem Details everywhere (401/403 included), stable string codes, OpenAPI schema, Angular `ApiProblem`. |
 | [PER-01](#per-01) | ✅ DONE | Flyway `V1__init_schema.sql`, `ddl-auto: validate` in every profile, `show-sql` gone from prod. Tests run the real migrations. |
 | [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
-| [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
+| [PER-03](#per-03) | ✅ DONE | `10a1468`: `GET /roles` costs 3 statements for any page size (was 30 for 20 roles); per-request user load kept, proven to be one query. |
 | [PER-04](#per-04) | ✅ DONE | `c4abc23`: transactions on every service method, batched permission sync, JDBC batching, two ArchUnit rules. |
 | [ARC-01](#arc-01) | ✅ DONE | `327c94b`: `PermissionProvider` beans, one format `role:read` (V2 keeps grants), `@RequiresPermission`, `ProductPermissions` gone. |
 | [ARC-02](#arc-02) | ✅ DONE | `47b3f2e`. `shared/`, `bootstrap/`, no `infrastructure/`; `/roles`; 9 ArchUnit rules. The cycle exception left for ARC-01 is removed (`327c94b`). |
@@ -1086,7 +1086,7 @@ Add an ArchUnit rule: only ..infrastructure.redis.. may depend on io.lettuce.. a
 > | 1. `Pageable`, or the record with `Integer` fields and defaults | ✅ The record: `Integer` fields defaulted in a compact constructor (page 0, size 20), then `@Min(0)` page and `@Min(1) @Max(100)` size. `@ParameterObject` replaces the odd `@NotNull`; Swagger shows four optional query parameters. The record was preferred to `Pageable`, which sorts on any property and documents less clearly |
 > | 2. Whitelisted sort fields | ✅ `sort` = `id`, `name` or `createdAt`, `direction` = `asc` or `desc` (`@Pattern`); `id` is added as a tie-breaker so the order is stable across pages |
 > | 3. Shared generic `PageResponse<T>` | ✅ `shared/web/PageResponse<T>` with `totalPages` and `from(page, mapper)`. `RolePageResponseDTO` and `RoleMapper.toPageDto` deleted |
-> | 4. N+1 | ➖ Left to [PER-03](#per-03), the last step of stage A5 |
+> | 4. N+1 | ➖ Left to [PER-03](#per-03), the last step of stage A5. **Done in `10a1468`** |
 > | 5. MockMvc tests | ✅ `RolePagingTest`: no parameters → 200 with size 20; size and page applied; sort by name desc and the default id order; 400 naming the parameter for `size=500` (refused, not capped), `size=0`, `page=-1`, `sort=password`, `direction=sideways`, `page=abc`. `ApiDocsExposedTest` checks the documented parameters. The `page=0&size=20` workaround is removed from three test classes |
 >
 > Extra: a query value that can't be converted (`page=abc`) now answers "invalid value"; it used to return Spring's conversion message, which names Java types (same rule as [ERR-01](#err-01)).
@@ -1324,7 +1324,13 @@ Harden the JPA entity model:
 <a id="per-03"></a>
 ### PER-03 🟡 N+1 queries and a per-request DB hit
 
-> **⬜ OPEN** · Still open. Keep the per-request user load.
+> **✅ DONE** (2026-12-24) · `10a1468` (back end only). Full build: 244 tests pass (240 before + 4 new), then the formatting check; no Hibernate "paging in memory" warning in the log. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Two-step fetch, or a global batch size | ✅ Both. `RoleRepository.findPageOfIds(pageable)` pages the ids (sorted), then `findAllWithPermissionsByIdIn(ids)` loads those roles with grants and permissions in one query (entity graph), put back in page order; an empty page skips the second query. `hibernate.default_batch_fetch_size: 50` is the global safety net |
+> | 2. Assert a constant query count | ✅ `RoleQueryCountTest`, with Hibernate statistics on for that class only (no extra library): a page of 2 and of 20 cost the same, at most 3 statements; sorting adds none; a page past the end costs at most 2. Checked against the old code, put back temporarily: 12 statements for a page of 2, **30** for a page of 20; 4 with only the batch size. The test fails on both |
+> | 3. JWT filter: trust the token or cache | ➖ Kept as the correction asked: the user is loaded on every request, so disabling a user is immediate. `UserRepository.findByEmail` already loads user, role and permissions in one query (entity graph); a new test proves an authenticated request costs exactly one statement more. No cache until a measurement justifies one |
 
 **Correction:** step 3: keep loading the user per request. It's what makes "disable a user" immediate, and a primary-key style lookup is cheap. Cache later, only if measurements justify it.
 
@@ -2532,7 +2538,7 @@ release rolls back by itself.
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
-| A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, [PER-03](#per-03) |
+| A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
