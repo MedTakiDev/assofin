@@ -18,6 +18,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
 
+    @Transactional
     public User saveUser(CreateUserRequestDTO request) {
         if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
             throw new IllegalArgumentException("Email already exists");
@@ -34,10 +35,7 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    public User saveUser(User user) {
-        return userRepository.save(user);
-    }
-
+    @Transactional(readOnly = true)
     public User findById(long id) {
         return userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
     }

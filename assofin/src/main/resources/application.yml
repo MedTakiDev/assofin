@@ -34,6 +34,14 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate:
+        # Send inserts and updates in JDBC batches of up to 50 statements (the sequences' block size),
+        # grouped by table so a saveAll of mixed entities still batches.
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
 
   mail:
     host: ${MAIL_HOST}

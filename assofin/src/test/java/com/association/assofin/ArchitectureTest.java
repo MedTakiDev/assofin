@@ -15,6 +15,7 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import jakarta.persistence.Entity;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -117,4 +118,28 @@ class ArchitectureTest {
             .dependOnClassesThat()
             .resideInAnyPackage("io.lettuce..", "redis.clients..", "org.springframework.data.redis..")
             .because("Redis stays behind a port; only its adapter package may use the client");
+
+    // ---- Transactions (PER-04) ------------------------------------------------------------------
+
+    /**
+     * Spring's annotation supports {@code readOnly}, propagation and rollback rules; the Jakarta one
+     * doesn't, and mixing them makes the same word mean two things.
+     */
+    @ArchTest
+    static final ArchRule onlySpringTransactionalIsUsed = noClasses()
+            .should()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName("jakarta.transaction.Transactional")
+            .because("the back end uses org.springframework.transaction.annotation.Transactional only");
+
+    @ArchTest
+    static final ArchRule controllersAreNotTransactional = noClasses()
+            .that()
+            .resideInAPackage("..controller..")
+            .should()
+            .beAnnotatedWith(Transactional.class)
+            .orShould()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName(Transactional.class.getName())
+            .because("a transaction belongs to the service method that owns the work, not to the request");
 }

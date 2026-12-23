@@ -5,9 +5,12 @@ import com.association.assofin.permission.repository.PermissionRepository;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+/** Read-only: permission rows are written only by the startup sync (PermissionInitializer). */
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class PermissionService {
     private final PermissionRepository permissionRepository;
 
