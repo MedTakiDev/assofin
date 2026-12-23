@@ -39,16 +39,16 @@ class RoleTest {
 
         @Test
         void permissionsAreEqualByNameBeforeAndAfterBeingSaved() {
-            Permission unsaved = Permission.named("role::read");
-            Permission loaded = saved(Permission.named("role::read"), 7L);
+            Permission unsaved = Permission.named("role:read");
+            Permission loaded = saved(Permission.named("role:read"), 7L);
 
             assertThat(unsaved).isEqualTo(loaded).hasSameHashCodeAs(loaded);
-            assertThat(unsaved).isNotEqualTo(Permission.named("role::create"));
+            assertThat(unsaved).isNotEqualTo(Permission.named("role:create"));
         }
 
         @Test
         void aPermissionStaysInAHashSetAfterItIsSaved() {
-            Permission permission = Permission.named("role::read");
+            Permission permission = Permission.named("role:read");
             Set<Permission> set = new HashSet<>(Set.of(permission));
 
             saved(permission, 7L);
@@ -96,7 +96,7 @@ class RoleTest {
         @Test
         void grantsCannotBeChangedFromOutside() {
             Role role = Role.named("EDITOR");
-            role.grantPermissions(List.of(Permission.named("role::read")));
+            role.grantPermissions(List.of(Permission.named("role:read")));
 
             assertThatThrownBy(() -> role.getRolePermissions().clear())
                     .isInstanceOf(UnsupportedOperationException.class);
@@ -110,15 +110,15 @@ class RoleTest {
         void grantsUnsavedPermissions() {
             Role role = Role.named("EDITOR");
 
-            role.replacePermissions(Set.of(Permission.named("role::read"), Permission.named("role::update")));
+            role.replacePermissions(Set.of(Permission.named("role:read"), Permission.named("role:update")));
 
-            assertThat(grantedNames(role)).containsExactlyInAnyOrder("role::read", "role::update");
+            assertThat(grantedNames(role)).containsExactlyInAnyOrder("role:read", "role:update");
         }
 
         @Test
         void keepsUnchangedGrantsAndOnlyTouchesTheDifference() {
-            Permission read = saved(Permission.named("role::read"), 1L);
-            Permission update = saved(Permission.named("role::update"), 2L);
+            Permission read = saved(Permission.named("role:read"), 1L);
+            Permission update = saved(Permission.named("role:update"), 2L);
             Role role = saved(Role.named("EDITOR"), 3L);
             role.replacePermissions(Set.of(read, update));
             RolePermission keptGrant = role.getRolePermissions().stream()
@@ -128,9 +128,9 @@ class RoleTest {
 
             // Same names, other instances (as loaded by a later request)
             role.replacePermissions(
-                    Set.of(saved(Permission.named("role::read"), 1L), saved(Permission.named("role::delete"), 4L)));
+                    Set.of(saved(Permission.named("role:read"), 1L), saved(Permission.named("role:delete"), 4L)));
 
-            assertThat(grantedNames(role)).containsExactlyInAnyOrder("role::read", "role::delete");
+            assertThat(grantedNames(role)).containsExactlyInAnyOrder("role:read", "role:delete");
             assertThat(role.getRolePermissions())
                     .as("the existing grant is reused")
                     .anyMatch(rp -> rp == keptGrant);
@@ -139,7 +139,7 @@ class RoleTest {
         @Test
         void anEmptyTargetRemovesEveryGrant() {
             Role role = Role.named("EDITOR");
-            role.replacePermissions(Set.of(Permission.named("role::read")));
+            role.replacePermissions(Set.of(Permission.named("role:read")));
 
             role.replacePermissions(Set.of());
 
@@ -153,20 +153,20 @@ class RoleTest {
         @Test
         void addsOnlyMissingPermissionsAndNeverRemovesOne() {
             Role role = Role.named("ADMIN");
-            role.grantPermissions(List.of(Permission.named("role::read"), Permission.named("custom::grant")));
+            role.grantPermissions(List.of(Permission.named("role:read"), Permission.named("custom:grant")));
 
             int added = role.grantPermissions(
-                    List.of(saved(Permission.named("role::read"), 1L), saved(Permission.named("user::create"), 2L)));
+                    List.of(saved(Permission.named("role:read"), 1L), saved(Permission.named("user:create"), 2L)));
 
             assertThat(added).isEqualTo(1);
-            assertThat(grantedNames(role)).containsExactlyInAnyOrder("role::read", "custom::grant", "user::create");
+            assertThat(grantedNames(role)).containsExactlyInAnyOrder("role:read", "custom:grant", "user:create");
         }
 
         @Test
         void theSamePermissionTwiceInOneCallIsGrantedOnce() {
             Role role = Role.named("ADMIN");
 
-            int added = role.grantPermissions(List.of(Permission.named("role::read"), Permission.named("role::read")));
+            int added = role.grantPermissions(List.of(Permission.named("role:read"), Permission.named("role:read")));
 
             assertThat(added).isEqualTo(1);
         }

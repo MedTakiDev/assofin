@@ -307,7 +307,7 @@ class GlobalExceptionHandlerTest {
     // ---------------------------------------------------------------------------------
 
     @Test
-    @WithMockUser // authenticated, but without role::read
+    @WithMockUser // authenticated, but without role:read
     void missingPermissionReturns403FromAccessDeniedHandler() throws Exception {
         mockMvc.perform(get("/roles").param("page", "0").param("size", "20"))
                 .andExpect(status().isForbidden())

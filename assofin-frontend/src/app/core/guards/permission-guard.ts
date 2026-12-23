@@ -4,7 +4,7 @@ import {inject} from '@angular/core';
 import {AppPermission} from '@auth/dto/auth-user-profile.dto';
 /**
  * 🛡️ Enterprise Feature Read Permission Guard
- * @param feature The application domain module being requested (e.g. 'user', 'invoice')
+ * @param feature The application domain module being requested (e.g. 'user', 'role')
  * Automatically appends ':read' to enforce macro structural route clearance.
  */
 export const permissionGuard = (feature: string): CanMatchFn => {

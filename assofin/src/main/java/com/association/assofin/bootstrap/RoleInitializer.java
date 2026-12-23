@@ -2,11 +2,11 @@ package com.association.assofin.bootstrap;
 
 import com.association.assofin.permission.PermissionRegistry;
 import com.association.assofin.permission.entity.Permission;
-import com.association.assofin.permission.entity.PermissionDefinition;
 import com.association.assofin.permission.repository.PermissionRepository;
 import com.association.assofin.role.SystemRole;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
+import com.association.assofin.shared.security.permission.PermissionDefinition;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;

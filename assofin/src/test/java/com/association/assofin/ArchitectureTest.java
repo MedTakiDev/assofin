@@ -6,10 +6,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
-import com.association.assofin.permission.PermissionExpressions;
-import com.association.assofin.permission.PermissionRegistry;
 import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -95,20 +92,23 @@ class ArchitectureTest {
             .because("bootstrap runs once at startup and sits on top of the features");
 
     /**
-     * Feature packages must not depend on each other in a circle.
-     *
-     * <p>Known exception, removed by ARC-01: {@link PermissionRegistry} and {@link PermissionExpressions}
-     * list every feature's permission enum by hand, so {@code permission} depends on the features that
-     * depend on it. ARC-01 lets each feature register its own permissions instead.
+     * Feature packages must not depend on each other in a circle. No exception since ARC-01: each
+     * feature registers its own permissions through a {@code PermissionProvider} bean, so the
+     * {@code permission} feature no longer imports the others.
      */
     @ArchTest
-    static final ArchRule featuresAreFreeOfCycles = slices().matching(BASE + ".(*)..")
+    static final ArchRule featuresAreFreeOfCycles =
+            slices().matching(BASE + ".(*)..").should().beFreeOfCycles();
+
+    /** ARC-01: the registry collects providers; it must never list a feature's permissions by hand. */
+    @ArchTest
+    static final ArchRule permissionFeatureDoesNotKnowOtherFeatures = noClasses()
+            .that()
+            .resideInAPackage(BASE + ".permission..")
             .should()
-            .beFreeOfCycles()
-            .ignoreDependency(
-                    JavaClass.Predicates.equivalentTo(PermissionRegistry.class)
-                            .or(JavaClass.Predicates.equivalentTo(PermissionExpressions.class)),
-                    JavaClass.Predicates.resideInAPackage(BASE + ".."));
+            .dependOnClassesThat()
+            .resideInAnyPackage(BASE + ".role..", BASE + ".user..", BASE + ".auth..")
+            .because("each feature registers its own permissions with a PermissionProvider bean");
 
     // ---- Libraries ------------------------------------------------------------------------------
 

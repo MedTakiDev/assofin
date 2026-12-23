@@ -7,12 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.permission.PermissionRegistry;
-import com.association.assofin.permission.entity.PermissionDefinition;
 import com.association.assofin.permission.repository.PermissionRepository;
 import com.association.assofin.role.SystemRole;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
 import com.association.assofin.shared.security.cookie.AuthCookieProperties;
+import com.association.assofin.shared.security.permission.PermissionDefinition;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
@@ -106,7 +106,7 @@ class BootstrapInitializersTest {
                 .isEqualTo("system");
         assertThat(admin.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
-                .contains("ROLE_ADMIN", "user::create", "role::read")
+                .contains("ROLE_ADMIN", "user:create", "role:read")
                 .doesNotContain("ROLE_ROLE_ADMIN");
         assertThat(countAdmins()).isEqualTo(1);
     }

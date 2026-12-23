@@ -81,7 +81,7 @@ public class User extends AuditableEntity implements UserDetails {
         List<GrantedAuthority> authorities = new ArrayList<>();
         // The role, prefixed with ROLE_ once, so hasRole("ADMIN") works
         authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
-        // One authority per permission, for hasAuthority("role::read") and the like
+        // One authority per permission, for hasAuthority("role:read") and the like
         authorities.addAll(role.getRolePermissions().stream()
                 .map(rolePermission -> new SimpleGrantedAuthority(
                         rolePermission.getPermission().getName()))

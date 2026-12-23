@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)
-@WithMockUser(authorities = {"role::create", "role::update"})
+@WithMockUser(authorities = {"role:create", "role:update"})
 class RoleErrorsTest {
 
     @Autowired
@@ -53,7 +53,7 @@ class RoleErrorsTest {
     @Test
     void grantingAnUnknownPermissionReturns404() throws Exception {
         mockMvc.perform(post("/roles").contentType(MediaType.APPLICATION_JSON).content("""
-                                {"name": "BUG11_TEST", "permissions": ["no::such"]}
+                                {"name": "BUG11_TEST", "permissions": ["no:such"]}
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_NOT_FOUND.name()));

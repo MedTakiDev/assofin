@@ -8,8 +8,10 @@ import static org.mockito.Mockito.when;
 
 import com.association.assofin.permission.PermissionRegistry;
 import com.association.assofin.permission.entity.Permission;
-import com.association.assofin.permission.entity.PermissionDefinition;
 import com.association.assofin.permission.repository.PermissionRepository;
+import com.association.assofin.role.permissions.RolePermissions;
+import com.association.assofin.shared.security.permission.PermissionDefinition;
+import com.association.assofin.user.permissions.UserPermissions;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,7 +24,8 @@ import org.springframework.boot.DefaultApplicationArguments;
 class PermissionInitializerTest {
 
     private final PermissionRepository repository = mock(PermissionRepository.class);
-    private final PermissionRegistry registry = new PermissionRegistry();
+    private final PermissionRegistry registry = new PermissionRegistry(
+            List.of(() -> List.of(RolePermissions.values()), () -> List.of(UserPermissions.values())));
     private final PermissionInitializer initializer = new PermissionInitializer(repository, registry);
 
     @Test
@@ -52,6 +55,18 @@ class PermissionInitializerTest {
         initializer.run(new DefaultApplicationArguments());
 
         assertThat(savedNames()).containsExactlyInAnyOrderElementsOf(Set.copyOf(declaredNames()));
+    }
+
+    /** ARC-01: a row no longer declared in code is kept (a grant may point to it), only logged. */
+    @Test
+    void aPermissionRemovedFromCodeIsKeptNotDeleted() {
+        Set<String> existing = new HashSet<>(declaredNames());
+        existing.add("product:read");
+        when(repository.findAllNames()).thenReturn(existing);
+
+        initializer.run(new DefaultApplicationArguments());
+
+        assertThat(savedNames()).isEmpty(); // and verifyNoMoreInteractions: no delete was called
     }
 
     /** Captures the single saveAll call; fails if anything else (a per-row check or save) was called. */

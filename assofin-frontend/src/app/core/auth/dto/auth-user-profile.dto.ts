@@ -1,14 +1,20 @@
+/**
+ * Every permission the back end declares, in its '<domain>:<action>' format (ARC-01).
+ * Keep in sync with the back end's RolePermissions and UserPermissions enums
+ * (generating this union from the API is a possible follow-up).
+ */
 export type AppPermission =
-// User Management Feature Clearance
-  | 'user:read'   // 👈 Evaluated by the Route Guard
+  // Role management
+  | 'role:read'
+  | 'role:create'
+  | 'role:update'
+  | 'role:delete'
+
+  // User management
+  | 'user:read' // 👈 Evaluated by the Route Guard
   | 'user:create' // 👈 Evaluated by the Component Layer
   | 'user:update' // 👈 Evaluated by the Component Layer
-  | 'user:delete' // 👈 Evaluated by the Component Layer
-
-  // Invoice Management Feature Clearance
-  | 'invoice:read'
-  | 'invoice:create'
-  | 'invoice:approve';
+  | 'user:delete'; // 👈 Evaluated by the Component Layer
 
 
 export interface AuthUserProfileDto {
