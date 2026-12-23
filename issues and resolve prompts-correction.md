@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 25 done · 8 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 26 done · 8 partial · 21 open · 2 obsolete · 1 deferred (updated 2026-12-24: ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -62,8 +62,8 @@
 | [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
 | [PER-04](#per-04) | ✅ DONE | `c4abc23`: transactions on every service method, batched permission sync, JDBC batching, two ArchUnit rules. |
-| [ARC-01](#arc-01) | ⬜ OPEN | Still open. `UserPermissions` was added by editing the registry, which proves the problem. |
-| [ARC-02](#arc-02) | ✅ DONE | `47b3f2e`. `shared/`, `bootstrap/`, no `infrastructure/`; `/roles`; 9 ArchUnit rules. One cycle exception left for ARC-01. |
+| [ARC-01](#arc-01) | ✅ DONE | `327c94b`: `PermissionProvider` beans, one format `role:read` (V2 keeps grants), `@RequiresPermission`, `ProductPermissions` gone. |
+| [ARC-02](#arc-02) | ✅ DONE | `47b3f2e`. `shared/`, `bootstrap/`, no `infrastructure/`; `/roles`; 9 ArchUnit rules. The cycle exception left for ARC-01 is removed (`327c94b`). |
 | [ARC-03](#arc-03) | 🗑️ OBSOLETE | Redis was removed. **Keep the lesson when it returns.** |
 | [ARC-04](#arc-04) | ✅ DONE | `bed3daf`: LDAP fields removed, email normalized, one password policy (12 characters to 72 bytes), `DelegatingPasswordEncoder`. |
 | [CFG-01](#cfg-01) | ✅ DONE | `104930f`, with the simple approach. `ddl-auto`/`show-sql` in prod left to PER-01, now done. |
@@ -1359,9 +1359,20 @@ Standardize transactions:
 <a id="arc-01"></a>
 ### ARC-01 🟠 Permission registry violates Open/Closed; test code in `main`
 
-> **⬜ OPEN** · Still open. `UserPermissions` was added by editing the registry, which proves the problem.
+> **✅ DONE** (2026-12-24) · `327c94b` (back end and front end in one commit, 29 files). Full build: 200 tests pass (185 before + 15 new), then the formatting check. Front end type-checked with `tsc`. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Move `PermissionDefinition` to a shared package | ✅ `shared/security/permission`, with the new `PermissionProvider` and `RequiresPermission`. It also documents the format (`FORMAT`) |
+> | 2. One `PermissionProvider` bean per feature | ✅ `RolePermissionProvider`, `UserPermissionProvider`. `PermissionRegistry` injects `List<PermissionProvider>` and imports no feature. It also stops the startup on a value outside `<domain>:<action>` or declared twice. ArchUnit: the cycle exception is removed, and a new rule forbids `permission` from importing `role`, `user` or `auth` |
+> | 3. Delete `ProductPermissions` from `src/main` | ✅ Deleted with the `products` package. Test-only `ExampleInvoicePermissions` shows the pattern. The log now says 8 permissions, not 12 |
+> | 4. One format everywhere | ✅ `role:read` (single colon, as in the front end). `V2__permission_names_single_colon.sql` renames the rows in place, so grants (by id) are kept; V1 untouched (checksum). Angular `AppPermission` now lists exactly `role:*` and `user:*`; the fictional `invoice:*` is gone. ➖ Generating the TS union from an endpoint: not done, no `GET /permissions` yet (see [FE-05](#fe-05)) |
+> | 5. Replace `PermissionExpressions` | ✅ `@RequiresPermission(RolePermissions.Names.READ)`, a `@PreAuthorize("hasAuthority('{value}')")` meta-annotation resolved by the `AnnotationTemplateExpressionDefaults` bean in `SecurityConfig`. `Names` constants in each enum make a typo a compile error. `PermissionExpressions` deleted |
+> | 6. Prune permissions no longer in code | ✅ Logged as a WARN by `PermissionInitializer`, never deleted (a grant may point to them) |
+>
+> Tests: `PermissionRegistryTest` (union, 7 malformed values, duplicates), `RequiresPermissionTest` (every permission an endpoint requires is registered), `MigrationTest` (V2 on a separate schema keeps the grant), `PermissionInitializerTest` (a stale row is kept). Note for existing databases: the old `product::*` rows become `product:*` and are listed by the WARN; `docker compose down -v` removes them in dev.
 
-**Correction:** `ProductPermissions` still ships in `src/main` and seeds real rows. Also note that the frontend uses `user:read` while the backend uses `role::read`.
+**Correction (historical):** `ProductPermissions` still ships in `src/main` and seeds real rows. Also note that the frontend uses `user:read` while the backend uses `role::read`.
 
 **Where:** `infrastructure/permission/PermissionRegistry.java`, `products/ProductPermissions.java` ("only for test"), `role/permissions/PermissionExpressions.java`.
 **Problem:** Every new domain requires editing infrastructure code. A fake `product` domain ships to production and seeds DB permissions. `PermissionExpressions` needs one method per permission (it won't scale). There are three naming formats (`role::read` in the backend, `user:read` in the frontend, `PermissionDefinition` in the `entity` package although it isn't an entity).
@@ -1396,7 +1407,7 @@ Make permissions self-registering and consistent:
 > - **Cycle removed:** the unused `Permission.rolePermissions` back-reference (inverse side only, no schema change) made `permission` depend on `role`.
 > - **`ArchitectureTest` (ArchUnit 1.5.1):** controllers, entities and repositories in their own packages; controllers don't use repositories; entities and repositories don't depend on upper layers; `shared` never depends on a feature; nothing depends on `bootstrap`; feature packages are free of cycles; only a `..redis..` package may use the Redis client (from BUG-08).
 > - **Differs from the prompt on purpose:** the feature-internal layout keeps `controller/service/repository/entity/dto` instead of `api/application/domain`. It was already the same in every feature, and renaming would touch every file for little gain.
-> - **Handed over to [ARC-01](#arc-01):** the cycle rule ignores `PermissionRegistry` and `PermissionExpressions`, which still list every feature's permission enum. ARC-01 is done when that exception can be deleted.
+> - **Handed over to [ARC-01](#arc-01):** the cycle rule ignores `PermissionRegistry` and `PermissionExpressions`, which still list every feature's permission enum. ARC-01 is done when that exception can be deleted. **Done in `327c94b`: the exception is deleted.**
 
 **Correction:** in the target layout, `RedisActivationTokenStore` and `ActivationTokenStore` no longer exist. Use `RefreshTokenStore` as the port example. `RegistrationResponseDTO` is already deleted. Also move the BUG-08 ArchUnit idea here: only `..infrastructure.redis..` may use the Redis client. `security/cookie` fits under `shared/security`.
 
@@ -2126,6 +2137,8 @@ Align frontend DTOs with the backend API and prevent future drift:
    email; password }, LoginRequestDto with required fields, AuthResponseDto { message: string }.
 3. AppPermission must match the backend permission strings exactly (single format, see ARC-01).
    Remove the fictional invoice/user permissions or add them to the backend.
+   [Done by ARC-01, 327c94b: AppPermission = role:* and user:*, the backend's exact strings.
+   Generating it from the API is still open.]
 4. Add a contract test (backend) that snapshots the OpenAPI JSON, so API changes are visible in PRs.
 ```
 
@@ -2497,7 +2510,7 @@ release rolls back by itself.
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
-| A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
+| A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 

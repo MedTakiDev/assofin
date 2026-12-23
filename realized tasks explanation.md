@@ -15,8 +15,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [PER-04](#per-04-transaction-boundaries) | A3 | `c4abc23` | ✅ DONE |
 | [BUG-11](#bug-11-business-failures-as-domain-exceptions) | A4 | `157a6d5` | ✅ DONE |
 | [ERR-01](#err-01-one-error-format-rfc-9457-problem-details) | A4 | `ae36534` | ✅ DONE |
+| [ARC-01](#arc-01-self-registering-permissions-one-format) | A5 | `327c94b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Next is stage A5 (extensible authorization). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Stage A5 (extensible authorization) has started (2026-12-24): ARC-01 ✅ → BUG-09 → BUG-10 → PER-03. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1149,3 +1150,112 @@ Nothing uses it any more. The prompt also asked to rename the `handler` package;
 ### What's next
 
 Stage A5, extensible authorization: ARC-01 (self-registering permissions), BUG-09, BUG-10, PER-03.
+
+---
+
+## ARC-01: Self-registering permissions, one format
+
+> Stage A5 of the back-end plan (section 8), the first step. Done in `327c94b` (2026-12-24), back end and front end in one commit. 29 files, +485 / −150 lines. Full build: 200 tests pass (185 before + 15 new), then the formatting check. The front end is type-checked with `tsc`.
+
+### The problem
+
+Permissions are the strings Spring Security checks (`hasAuthority("role:read")`), stored in the `permission` table and granted to roles. Before this commit:
+
+| Problem | Why it hurt |
+|---|---|
+| `PermissionRegistry` listed every feature's enum by hand | Adding a feature meant editing central code. `UserPermissions` had been added exactly that way. It broke the Open/Closed principle, and it made `permission` depend on the features that depend on it: the only cycle ArchUnit had to ignore (left by ARC-02) |
+| `ProductPermissions` in `src/main` ("only for test") | A fake feature shipped to production and seeded four real `product::*` rows, granted to ADMIN |
+| `PermissionExpressions` | One hand-written method per permission (`roleRead()`, `roleCreate()`…), called by SpEL as `@permissions.roleRead()`. A typo in the SpEL string was only found at runtime |
+| Two formats | The back end wrote `role::read`, the front end `user:read`. A permission check in Angular could never match what the back end sent |
+| `PermissionDefinition` in `permission/entity` | It isn't an entity; and every feature had to import the `permission` feature to declare its permissions |
+
+### The commit, explained point by point
+
+#### 1. "Each feature contributes its permissions with a PermissionProvider bean"
+
+`shared/security/permission` now holds the contract every feature uses:
+
+| Type | Role |
+|---|---|
+| `PermissionDefinition` | Moved here from `permission/entity`. One permission: `value()`. Also holds the format as a constant |
+| `PermissionProvider` | New. `List<? extends PermissionDefinition> permissions()`. Each feature declares one bean of this type |
+| `RequiresPermission` | New. The annotation for endpoints (point 4) |
+
+Role and user each got a five-line `@Component` provider returning `List.of(RolePermissions.values())`. `PermissionRegistry` takes `List<PermissionProvider>` in its constructor (Spring injects every bean of that type) and flattens them. It no longer imports `role` or `user`.
+
+**Why a bean, not classpath scanning.** Spring already finds beans; a scan for enums implementing an interface would be a second, hidden discovery mechanism. A provider is explicit, testable (the tests pass lambdas), and a feature can be switched off by not loading its bean.
+
+**Why `shared`.** Features may depend on `shared`, but not on each other in a circle. With the contract in `shared`, both `role` and `permission` depend only on `shared`, and the cycle disappears.
+
+#### 2. "The registry stops the startup on a value outside <domain>:<action> or declared twice"
+
+The registry checks once, in its constructor:
+- each value matches `[a-z][a-z0-9-]*:[a-z][a-z0-9-]*` (e.g. `role:read`, `bank-account:export`);
+- no value is declared by two enums.
+
+Either mistake throws `IllegalStateException`, so the application doesn't start. Without it, a typo such as `Role:Read` or an old `role::read` would quietly create a new row that no endpoint checks.
+
+#### 3. "One format, role:read. V2 renames the existing rows in place"
+
+- **Why single colon.** The front end already used it; it's the common convention (`domain:action`, as in OAuth scopes); and the issue suggested it.
+- **The enums** now say `"role:read"`, through `Names` constants (point 4).
+- **Existing databases** have `role::read` rows. `V2__permission_names_single_colon.sql` runs `update permission set name = replace(name, '::', ':')`. `role_permission` points to `permission.id`, not to the name, so **every grant survives**. It also sets `updated_at`/`updated_by = 'flyway:V2'` for the audit trail.
+- **V1 is untouched.** Its comment still says `'role::read'`, but changing any byte of an applied migration changes its checksum, and Flyway refuses to start.
+- On a fresh database V2 has nothing to do: the rows are created afterwards by `PermissionInitializer`, already in the new format.
+
+#### 4. "@RequiresPermission replaces the per-permission PermissionExpressions bean"
+
+```java
+// before
+@PreAuthorize("hasAuthority(@permissions.roleRead())")
+// after
+@RequiresPermission(RolePermissions.Names.READ)
+```
+
+- `RequiresPermission` is itself annotated `@PreAuthorize("hasAuthority('{value}')")`. Spring Security replaces `{value}` with the annotation's value, thanks to one bean in `SecurityConfig`: `AnnotationTemplateExpressionDefaults` (declared `static`, as Spring Security recommends, so it exists before method security is set up).
+- **Why `Names` constants.** An annotation value must be a compile-time constant, and an enum constant (`RolePermissions.READ`) isn't a `String`. Each enum now has a nested `Names` class with `public static final String READ = "role:read"`, and the enum is built from them, so the two can't differ. A typo (`Names.RAED`) is a compile error.
+- `PermissionExpressions` is deleted: new permissions need no new method.
+- The issue's other option, a custom `AuthorizationManager`, would be more code for the same result.
+
+#### 5. "ProductPermissions deleted from src/main; a test-only example"
+
+`ProductPermissions` and the `products` package are gone. The startup log now says "8 declared in code" (role and user, 4 each) instead of 12. `src/test/.../permission/ExampleInvoicePermissions` shows the pattern (enum with `Names`) and is used by the registry tests. The step-by-step example is also in `PermissionProvider`'s Javadoc.
+
+#### 6. "PermissionInitializer logs database permissions no longer declared in code"
+
+At startup the initializer already reads every existing name. It now also computes the names that exist in the database but not in code, and logs them as a WARN. **It never deletes them**: a role may still be granted one, and deleting a permission (and its grants) is a decision for a reviewed Flyway migration, not for a restart. On an existing dev database the old `product:*` rows show up there.
+
+#### 7. "Angular AppPermission lists exactly the back end's permissions"
+
+`AppPermission` now has `role:read|create|update|delete` and `user:read|create|update|delete`, the back end's exact strings. The fictional `invoice:*` entries are gone. A comment says to keep it in sync with the two enums. Generating the union from the API (the prompt's "ideally") needs an endpoint or a generated client; it's left to FE-05.
+
+#### 8. The tests
+
+| Test | What it proves |
+|---|---|
+| `PermissionRegistryTest` (11 cases) | The union of several providers, in order; no provider gives no permission; 7 malformed values (`role::read`, `Role:read`, `role`, `role:`, `:read`, `role:read:all`, `role read`) stop the startup; a duplicate stops the startup; hyphens and digits are allowed |
+| `RequiresPermissionTest` | Every permission an endpoint requires (scanned from the MVC handler methods) is registered. An unregistered one would lock out everyone, ADMIN included, because ADMIN only receives registered permissions |
+| `MigrationTest.v2Renames…KeepsTheGrants` | On a separate schema: migrate to V1, insert `role::read` with an ADMIN grant, migrate to the latest, check the name is `role:read` and the grant still joins. The schema is dropped afterwards |
+| `PermissionInitializerTest.aPermissionRemovedFromCodeIsKeptNotDeleted` | A stale row produces no delete (the mock allows only the read and the batch insert) |
+| `ArchitectureTest` | The cycle rule has **no exception** any more; a new rule forbids `permission` from importing `role`, `user` or `auth` |
+| Existing security tests | `RoleErrorsTest` passes with the `role:create` authority, and the 403 test without it is still refused: `@RequiresPermission` resolves to the right string |
+
+### Decisions
+
+- **Rename, not dual format.** Accepting both `::` and `:` for a while would mean two strings per permission in the database. Nothing is deployed yet, so one migration is the simplest correct fix.
+- **Providers are `@Component` classes**, not `@Bean` lambdas in a configuration class: one small, named, discoverable class per feature.
+- **Fail fast in the registry** rather than a test: a mistake in a future feature is caught even by a project that has no such test.
+- **The TS union stays hand-written** for now (FE-05).
+
+### What you can do now
+
+To add a feature with permissions, for example invoices:
+1. `InvoicePermissions` enum implementing `PermissionDefinition`, with `Names` constants (`"invoice:read"`…).
+2. `InvoicePermissionProvider` `@Component` returning `List.of(InvoicePermissions.values())`.
+3. `@RequiresPermission(InvoicePermissions.Names.READ)` on the endpoints.
+
+On the next start the rows are created and granted to ADMIN. Nothing else changes.
+
+### What's next
+
+BUG-09: `RolePageRequestDTO` has `@Min(20)` on `size` and primitive `page`/`size` that default to 0, so `GET /roles` without parameters is a 400.
