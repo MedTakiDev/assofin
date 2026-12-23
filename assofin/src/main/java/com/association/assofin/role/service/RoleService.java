@@ -10,8 +10,8 @@ import com.association.assofin.role.dto.response.RoleResponseDTO;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.mapper.RoleMapper;
 import com.association.assofin.role.repository.RoleRepository;
-import jakarta.persistence.EntityExistsException;
-import jakarta.persistence.EntityNotFoundException;
+import com.association.assofin.shared.error.ResourceAlreadyExistsException;
+import com.association.assofin.shared.error.ResourceNotFoundException;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -33,14 +33,14 @@ public class RoleService {
     public Role findByName(String name) {
         return roleRepository
                 .findByName(name)
-                .orElseThrow(() -> new EntityNotFoundException("Role with name " + name + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Role with name " + name + " not found"));
     }
 
     @Transactional(readOnly = true)
     public Role findById(long id) {
         return roleRepository
                 .findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Role with id: " + id + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Role with id " + id + " not found"));
     }
 
     @Transactional(readOnly = true)
@@ -53,7 +53,7 @@ public class RoleService {
     public RoleResponseDTO save(CreateRoleRequestDTO request) {
 
         if (roleRepository.existsByName(request.name().trim())) {
-            throw new EntityExistsException("Role with name " + request.name() + " already exists");
+            throw new ResourceAlreadyExistsException("Role with name " + request.name() + " already exists");
         }
 
         Role role = Role.named(request.name().trim());
@@ -66,12 +66,12 @@ public class RoleService {
     public RoleResponseDTO updateRole(Long id, UpdateRoleRequestDTO request) {
         Role role = roleRepository
                 .findByIdWithRolePermissions(id)
-                .orElseThrow(() -> new EntityNotFoundException("Role not found with ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Role with id " + id + " not found"));
 
         if (request.name() != null && !request.name().isBlank()) {
             String newName = request.name().trim();
             if (roleRepository.existsByNameAndIdNot(newName, id)) {
-                throw new EntityExistsException("Role with name " + newName + " already exists");
+                throw new ResourceAlreadyExistsException("Role with name " + newName + " already exists");
             }
             role.rename(newName);
         }
@@ -91,7 +91,7 @@ public class RoleService {
         if (validPermissions.size() != requestedNames.size()) {
             Set<String> missing = new HashSet<>(requestedNames);
             validPermissions.forEach(validPermission -> missing.remove(validPermission.getName()));
-            throw new EntityNotFoundException("The following permissions do not exist: " + missing);
+            throw new ResourceNotFoundException("The following permissions do not exist: " + missing);
         }
         return validPermissions;
     }

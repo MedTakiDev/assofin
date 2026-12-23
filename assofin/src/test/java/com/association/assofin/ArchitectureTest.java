@@ -8,12 +8,15 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 
 import com.association.assofin.permission.PermissionExpressions;
 import com.association.assofin.permission.PermissionRegistry;
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import jakarta.persistence.Entity;
+import java.util.Set;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
@@ -118,6 +121,30 @@ class ArchitectureTest {
             .dependOnClassesThat()
             .resideInAnyPackage("io.lettuce..", "redis.clients..", "org.springframework.data.redis..")
             .because("Redis stays behind a port; only its adapter package may use the client");
+
+    // ---- Errors (BUG-11) ------------------------------------------------------------------------
+
+    private static final Set<String> GENERIC_EXCEPTIONS = Set.of(
+            "java.lang.RuntimeException",
+            "java.lang.IllegalArgumentException",
+            "jakarta.persistence.EntityNotFoundException",
+            "jakarta.persistence.EntityExistsException");
+
+    /**
+     * A generic exception from a service or controller reaches the catch-all handler and becomes a 500.
+     * JPA's own exceptions carry messages that name internal classes. Throw a {@code BusinessException}
+     * subclass instead ({@code IllegalStateException} stays allowed: it reports a bug, so 500 is right).
+     */
+    @ArchTest
+    static final ArchRule servicesAndControllersThrowBusinessExceptions = noClasses()
+            .that()
+            .resideInAnyPackage("..service..", "..controller..")
+            .should()
+            .callConstructorWhere(DescribedPredicate.describe(
+                    "a generic or JPA exception",
+                    (JavaConstructorCall call) ->
+                            GENERIC_EXCEPTIONS.contains(call.getTargetOwner().getFullName())))
+            .because("expected failures must map to a 4xx through a BusinessException subclass");
 
     // ---- Transactions (PER-04) ------------------------------------------------------------------
 

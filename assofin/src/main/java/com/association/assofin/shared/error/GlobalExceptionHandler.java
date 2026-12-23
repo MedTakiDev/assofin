@@ -16,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.MailException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -38,8 +39,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <p>The class has four kinds of handlers:
  * <ol>
  *   <li><b>Application / business exceptions</b>: our own {@code @ExceptionHandler} methods
- *       (login, entities, data conflicts, mail, bean validation). To handle a new exception type,
- *       add a method here and, if needed, a code in {@link BusinessErrorCodes}.</li>
+ *       (business exceptions, login, data conflicts, mail, bean validation). For a new business
+ *       failure, add a {@link BusinessException} subclass with a code from {@link BusinessErrorCodes}:
+ *       {@link #handleBusiness} already handles it.</li>
  *   <li><b>Spring MVC framework exceptions</b> (unknown URL, wrong HTTP method, malformed JSON,
  *       request validation, ...): inherited from {@link ResponseEntityExceptionHandler}, which already
  *       knows the right status for each. We override {@link #handleExceptionInternal} to convert them
@@ -129,18 +131,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     // 2. Spring MVC framework exceptions (inherited from ResponseEntityExceptionHandler)
     // =====================================================================================
 
-    @ExceptionHandler(EntityExistsException.class)
-    public ResponseEntity<ExceptionResponse> handleEntityExists(EntityExistsException exp) {
-        // The message is written by our own services (e.g. "Role with name ADMIN already exists").
-        return build(ENTITY_ALREADY_EXISTS, exp.getMessage());
+    /**
+     * Every expected business failure (BUG-11). Status and code come from the exception's catalog
+     * entry, and the message was written for the client by our own code.
+     */
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ExceptionResponse> handleBusiness(BusinessException exp) {
+        return build(exp.getCode(), exp.getMessage());
     }
 
+    /**
+     * Thrown by JPA/Hibernate itself (our services throw {@link ResourceNotFoundException}). Its
+     * message names entity classes and ids, so it is logged and never returned.
+     */
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<ExceptionResponse> handleEntityNotFound(EntityNotFoundException exp) {
-        // The message is written by our own services (e.g. "Role with id: 5 not found").
-        // TODO(BUG-11/ERR-01): use a domain exception instead; Hibernate itself can throw this type
-        //  with a message naming the entity class.
-        return build(ENTITY_NOT_FOUND, exp.getMessage());
+        log.debug("JPA entity not found ({})", exp.getClass().getSimpleName());
+        return build(ENTITY_NOT_FOUND);
+    }
+
+    /** Thrown by JPA itself (our services throw {@link ResourceAlreadyExistsException}). Same rule. */
+    @ExceptionHandler(EntityExistsException.class)
+    public ResponseEntity<ExceptionResponse> handleEntityExists(EntityExistsException exp) {
+        log.debug("JPA entity already exists ({})", exp.getClass().getSimpleName());
+        return build(ENTITY_ALREADY_EXISTS);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -164,8 +178,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     // 3. Spring Security exceptions: rethrow so the security handlers own 401 / 403
     // =====================================================================================
 
-    @ExceptionHandler(MessagingException.class)
-    public ResponseEntity<ExceptionResponse> handleMessaging(MessagingException exp) {
+    /**
+     * Mail failures: Jakarta Mail's checked MessagingException, or Spring's MailException (what
+     * JavaMailSender and MailService throw).
+     */
+    @ExceptionHandler({MessagingException.class, MailException.class})
+    public ResponseEntity<ExceptionResponse> handleMessaging(Exception exp) {
         // The SMTP message can contain the host, the account and the server reply: log it, never return it.
         String errorId = UUID.randomUUID().toString();
         log.error("Mail delivery failed [errorId={}]", errorId, exp);

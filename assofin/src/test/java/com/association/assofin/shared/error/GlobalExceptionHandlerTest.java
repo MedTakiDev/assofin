@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.association.assofin.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.mail.MessagingException;
+import jakarta.persistence.EntityExistsException;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
@@ -32,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mail.MailSendException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -111,6 +114,48 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test-errors/optimistic-lock"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.CONCURRENT_MODIFICATION.getCode()))
+                .andExpect(content().string(not(containsString(SECRET))));
+    }
+
+    @Test
+    @WithMockUser
+    void springMailFailureReturns503WithoutSmtpDetails() throws Exception {
+        mockMvc.perform(get("/test-errors/spring-mail"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MAIL_SERVICE_UNAVAILABLE.getCode()))
+                .andExpect(content().string(not(containsString(SECRET))));
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Business exceptions (BUG-11)
+    // ---------------------------------------------------------------------------------
+
+    @Test
+    @WithMockUser
+    void businessExceptionsTakeStatusAndCodeFromTheCatalog() throws Exception {
+        mockMvc.perform(get("/test-errors/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getCode()))
+                .andExpect(jsonPath("$.errorMessage").value("Role with id 5 not found"));
+
+        mockMvc.perform(get("/test-errors/already-exists"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.getCode()))
+                .andExpect(jsonPath("$.errorMessage").value("Role with name ADMIN already exists"));
+    }
+
+    /** Hibernate throws these with messages naming entity classes and ids: never returned. */
+    @Test
+    @WithMockUser
+    void jpaExceptionsReturnTheCatalogTextOnly() throws Exception {
+        mockMvc.perform(get("/test-errors/jpa-not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getCode()))
+                .andExpect(content().string(not(containsString(SECRET))));
+
+        mockMvc.perform(get("/test-errors/jpa-exists"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.getCode()))
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -266,6 +311,32 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/mail")
         void mail() throws MessagingException {
             throw new MessagingException(SECRET + ": 535 Authentication failed for smtp.internal.local");
+        }
+
+        @GetMapping("/spring-mail")
+        void springMail() {
+            throw new MailSendException(SECRET + ": 535 Authentication failed for smtp.internal.local");
+        }
+
+        @GetMapping("/not-found")
+        void notFound() {
+            throw new ResourceNotFoundException("Role with id 5 not found");
+        }
+
+        @GetMapping("/already-exists")
+        void alreadyExists() {
+            throw new ResourceAlreadyExistsException("Role with name ADMIN already exists");
+        }
+
+        @GetMapping("/jpa-not-found")
+        void jpaNotFound() {
+            throw new EntityNotFoundException(
+                    SECRET + ": Unable to find com.association.assofin.role.entity.Role with id 5");
+        }
+
+        @GetMapping("/jpa-exists")
+        void jpaExists() {
+            throw new EntityExistsException(SECRET + ": detached entity passed to persist");
         }
 
         @GetMapping("/data-integrity")
