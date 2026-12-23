@@ -16,4 +16,11 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
 
     @Query("select r from Role r left join fetch r.rolePermissions where r.id = :id")
     Optional<Role> findByIdWithRolePermissions(@Param("id") Long id);
+
+    /**
+     * How many users hold the role. Written in JPQL on purpose: a {@code UserRepository} call would
+     * make {@code role} depend on {@code user}, which already depends on {@code role} (a cycle).
+     */
+    @Query("select count(u) from User u where u.role.id = :roleId")
+    long countUsersWithRole(@Param("roleId") Long roleId);
 }

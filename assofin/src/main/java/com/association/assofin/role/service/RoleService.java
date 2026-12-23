@@ -1,19 +1,26 @@
 package com.association.assofin.role.service;
 
+import static com.association.assofin.shared.error.BusinessErrorCodes.PROTECTED_RESOURCE;
+import static com.association.assofin.shared.error.BusinessErrorCodes.RESOURCE_IN_USE;
+
 import com.association.assofin.permission.entity.Permission;
 import com.association.assofin.permission.service.PermissionService;
+import com.association.assofin.role.SystemRole;
 import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
 import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.dto.request.UpdateRoleRequestDTO;
 import com.association.assofin.role.dto.response.RoleResponseDTO;
 import com.association.assofin.role.entity.Role;
+import com.association.assofin.role.entity.RolePermission;
 import com.association.assofin.role.mapper.RoleMapper;
 import com.association.assofin.role.repository.RoleRepository;
+import com.association.assofin.shared.error.BusinessRuleException;
 import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
 import com.association.assofin.shared.web.PageResponse;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -57,11 +64,12 @@ public class RoleService {
     @Transactional
     public RoleResponseDTO save(CreateRoleRequestDTO request) {
 
-        if (roleRepository.existsByName(request.name().trim())) {
+        // The name was validated (upper case, no spaces), so it is used as is: no trim, no NPE.
+        if (roleRepository.existsByName(request.name())) {
             throw new ResourceAlreadyExistsException("Role with name " + request.name() + " already exists");
         }
 
-        Role role = Role.named(request.name().trim());
+        Role role = Role.named(request.name());
         role.replacePermissions(resolvePermissions(request.permissions()));
 
         return roleMapper.toDto(roleRepository.save(role));
@@ -69,12 +77,15 @@ public class RoleService {
 
     @Transactional
     public RoleResponseDTO updateRole(Long id, UpdateRoleRequestDTO request) {
-        Role role = roleRepository
-                .findByIdWithRolePermissions(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Role with id " + id + " not found"));
+        Role role = findWithPermissions(id);
 
-        if (request.name() != null && !request.name().isBlank()) {
-            String newName = request.name().trim();
+        // PATCH: null means "unchanged". Sending the current value back is allowed, even for a system role.
+        String newName = request.name();
+        if (newName != null && !newName.equals(role.getName())) {
+            if (role.isSystem()) {
+                throw new BusinessRuleException(
+                        PROTECTED_RESOURCE, "System role " + role.getName() + " cannot be renamed");
+            }
             if (roleRepository.existsByNameAndIdNot(newName, id)) {
                 throw new ResourceAlreadyExistsException("Role with name " + newName + " already exists");
             }
@@ -82,10 +93,52 @@ public class RoleService {
         }
 
         if (request.permissions() != null) {
-            role.replacePermissions(resolvePermissions(request.permissions()));
+            Set<Permission> target = resolvePermissions(request.permissions());
+            if (isAdmin(role) && !target.equals(permissionsOf(role))) {
+                // ADMIN holds every permission (RoleInitializer); removing one could lock everybody out.
+                throw new BusinessRuleException(
+                        PROTECTED_RESOURCE, "The permissions of the ADMIN role cannot be changed");
+            }
+            role.replacePermissions(target);
         }
 
         return roleMapper.toDto(role); // managed entity, flushed at commit
+    }
+
+    /**
+     * Deletes a role that no user holds. System roles can't be deleted. Its grants go with it
+     * (orphan removal; {@code on delete cascade} in the schema too).
+     */
+    @Transactional
+    public void deleteRole(Long id) {
+        Role role = findWithPermissions(id);
+        if (role.isSystem()) {
+            throw new BusinessRuleException(PROTECTED_RESOURCE, "System role " + role.getName() + " cannot be deleted");
+        }
+        long holders = roleRepository.countUsersWithRole(id);
+        if (holders > 0) {
+            // Also enforced by fk_users_role, but this says why, instead of a generic DATA_CONFLICT.
+            throw new BusinessRuleException(
+                    RESOURCE_IN_USE,
+                    "Role " + role.getName() + " is still assigned to " + holders + " user(s); reassign them first");
+        }
+        roleRepository.delete(role);
+    }
+
+    private Role findWithPermissions(Long id) {
+        return roleRepository
+                .findByIdWithRolePermissions(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Role with id " + id + " not found"));
+    }
+
+    private static boolean isAdmin(Role role) {
+        return role.isSystem() && SystemRole.ADMIN.name().equals(role.getName());
+    }
+
+    private static Set<Permission> permissionsOf(Role role) {
+        return role.getRolePermissions().stream()
+                .map(RolePermission::getPermission)
+                .collect(Collectors.toSet());
     }
 
     private Set<Permission> resolvePermissions(Set<String> requestedNames) {

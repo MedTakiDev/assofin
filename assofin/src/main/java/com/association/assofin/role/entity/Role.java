@@ -41,6 +41,13 @@ public class Role extends AuditableEntity {
     @Column(nullable = false)
     private String name;
 
+    /**
+     * A role the application needs ({@code SystemRole}): created at startup, never renamed or deleted
+     * through the API (BUG-10). Set only by {@link #system(String)}.
+     */
+    @Column(nullable = false)
+    private boolean system;
+
     /** Optimistic locking: a save based on a stale copy fails instead of overwriting newer data. */
     @Version
     private Long version;
@@ -53,8 +60,16 @@ public class Role extends AuditableEntity {
         this.name = Objects.requireNonNull(name, "name");
     }
 
+    /** A role created through the API. */
     public static Role named(String name) {
         return new Role(name);
+    }
+
+    /** A role the application needs, created by the startup bootstrap. */
+    public static Role system(String name) {
+        Role role = new Role(name);
+        role.system = true;
+        return role;
     }
 
     public void rename(String newName) {

@@ -41,4 +41,12 @@ public class RoleController {
             @PathVariable Long id, @RequestBody @Valid UpdateRoleRequestDTO request) {
         return ResponseEntity.ok(roleService.updateRole(id, request));
     }
+
+    /** 204; 409 for a system role or a role still assigned to users. */
+    @DeleteMapping("/{id}")
+    @RequiresPermission(RolePermissions.Names.DELETE)
+    public ResponseEntity<Void> deleteRole(@PathVariable Long id) {
+        roleService.deleteRole(id);
+        return ResponseEntity.noContent().build();
+    }
 }

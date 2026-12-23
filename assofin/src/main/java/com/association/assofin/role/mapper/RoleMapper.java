@@ -15,6 +15,6 @@ public class RoleMapper {
                 .map(rp -> rp.getPermission().getName())
                 .collect(Collectors.toUnmodifiableSet()); // copy: DTO holds no Hibernate proxy
 
-        return new RoleResponseDTO(role.getId(), role.getName(), permissions);
+        return new RoleResponseDTO(role.getId(), role.getName(), role.isSystem(), permissions);
     }
 }

@@ -39,6 +39,10 @@ public enum BusinessErrorCodes {
     ENTITY_NOT_FOUND(NOT_FOUND, "Entity does not exist"),
     DATA_CONFLICT(CONFLICT, "The request conflicts with existing data"),
     CONCURRENT_MODIFICATION(CONFLICT, "The resource was changed by another request"),
+    /** e.g. renaming or deleting a system role (BUG-10). */
+    PROTECTED_RESOURCE(CONFLICT, "The resource is protected"),
+    /** e.g. deleting a role still assigned to users (BUG-10). */
+    RESOURCE_IN_USE(CONFLICT, "The resource is still in use"),
 
     // Server and infrastructure
     SERVER_ERROR(INTERNAL_SERVER_ERROR, "Internal server error"),

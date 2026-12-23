@@ -56,7 +56,7 @@ public class RoleInitializer implements ApplicationRunner {
     private Role findOrCreate(SystemRole systemRole) {
         return roleRepository.findByName(systemRole.name()).orElseGet(() -> {
             log.info("Creating system role {}", systemRole.name());
-            return roleRepository.save(Role.named(systemRole.name()));
+            return roleRepository.save(Role.system(systemRole.name()));
         });
     }
 

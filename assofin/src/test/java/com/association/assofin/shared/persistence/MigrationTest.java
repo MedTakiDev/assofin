@@ -62,6 +62,29 @@ class MigrationTest {
         }
     }
 
+    /** BUG-10: V3 marks the roles that already exist as ADMIN and USER as system roles, and only those. */
+    @Test
+    void v3MarksTheExistingSystemRoles() {
+        String schema = "bug10_v3_check";
+        try {
+            flyway(schema).target("2").load().migrate();
+            for (String[] role : new String[][] {{"1", "ADMIN"}, {"2", "USER"}, {"3", "EDITOR"}}) {
+                jdbc.update(
+                        "insert into " + schema + ".role (id, name, version, created_at) values (?, ?, 0, now())",
+                        Long.parseLong(role[0]),
+                        role[1]);
+            }
+
+            flyway(schema).load().migrate();
+
+            assertThat(jdbc.queryForList(
+                            "select name from " + schema + ".role where system order by name", String.class))
+                    .containsExactly("ADMIN", "USER");
+        } finally {
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+
     private FluentConfiguration flyway(String schema) {
         return Flyway.configure()
                 .dataSource(dataSource)
