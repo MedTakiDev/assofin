@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 22 done · 11 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 23 done · 10 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-23: PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -61,7 +61,7 @@
 | [PER-01](#per-01) | ✅ DONE | Flyway `V1__init_schema.sql`, `ddl-auto: validate` in every profile, `show-sql` gone from prod. Tests run the real migrations. |
 | [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
-| [PER-04](#per-04) | 🟡 PARTIAL | `jakarta.transaction` is gone. Coverage and the batch query remain. |
+| [PER-04](#per-04) | ✅ DONE | `c4abc23`: transactions on every service method, batched permission sync, JDBC batching, two ArchUnit rules. |
 | [ARC-01](#arc-01) | ⬜ OPEN | Still open. `UserPermissions` was added by editing the registry, which proves the problem. |
 | [ARC-02](#arc-02) | ✅ DONE | `47b3f2e`. `shared/`, `bootstrap/`, no `infrastructure/`; `/roles`; 9 ArchUnit rules. One cycle exception left for ARC-01. |
 | [ARC-03](#arc-03) | 🗑️ OBSOLETE | Redis was removed. **Keep the lesson when it returns.** |
@@ -1194,7 +1194,7 @@ Design a single, standard error contract for the API:
 <a id="per-01"></a>
 ### PER-01 🟠 Schema managed by Hibernate in production
 
-> **✅ DONE** (2026-12-15) · The PER-01 commit, after `5e3232c`. Full build: 165 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
+> **✅ DONE** (2026-12-15) · `f79c327`. Full build: 165 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
 >
 > | Prompt step (as corrected below) | Result |
 > |---|---|
@@ -1304,9 +1304,18 @@ Remove N+1 queries in role listing and auth:
 <a id="per-04"></a>
 ### PER-04 🟡 Transaction boundaries
 
-> **🟡 PARTIAL** · `jakarta.transaction` is gone. Coverage and the batch query remain.
+> **✅ DONE** (2026-12-23) · `c4abc23`. Full build: 171 tests pass, then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Spring `@Transactional` only, enforced | ✅ No `jakarta.transaction` import was left; ArchUnit rule `onlySpringTransactionalIsUsed` now keeps it that way. A second rule, `controllersAreNotTransactional`, forbids `@Transactional` on a controller class or method. Both were broken on purpose once and failed |
+> | 2. `@Transactional` on writes, `readOnly` on reads | ✅ `UserService.saveUser` (duplicate check and insert in one transaction), `findById` read-only, `PermissionService` read-only at class level. `RoleService` already had them. The unused `saveUser(User)`, which bypassed the service's checks, was deleted. `register`/`activateAccount` no longer exist |
+> | 3. Batched permission sync | ✅ `PermissionRepository.findAllNames()` (names only, one query), then one `saveAll` for the missing ones. Plus JDBC batching in `application.yml` (`hibernate.jdbc.batch_size: 50`, `order_inserts`, `order_updates`), so `saveAll` really reaches the database in batches |
+> | 4. `AuthenticationService` without `UserRepository` | ✅ Already done before |
+>
+> Tests: `PermissionInitializerTest` (one read, one batch write, no other repository call), `JdbcBatchingTest`. Not done: `open-in-view: false` ([BUG-04](#bug-04)).
 
-**Correction:** done: no `jakarta.transaction` import remains, and `AuthenticationService` no longer touches `UserRepository`. Open: `UserService.saveUser`/`findById` have no transaction, step 3's batch query, and the ArchUnit rule. "Register" and "activateAccount" no longer exist.
+**Correction (historical):** done: no `jakarta.transaction` import remains, and `AuthenticationService` no longer touches `UserRepository`. Open: `UserService.saveUser`/`findById` have no transaction, step 3's batch query, and the ArchUnit rule. "Register" and "activateAccount" no longer exist.
 
 **Where:** `AuthenticationService` uses `jakarta.transaction.Transactional`; others use Spring's. `UserService.saveUser`, `findById` and `register` have no transaction. `PermissionInitializer` is `@Transactional` on `ApplicationRunner.run`, which works but is mixed with per-row `existsByName` checks (N queries).
 
@@ -2462,7 +2471,7 @@ release rolls back by itself.
 |---|---|---|
 | A1 | Reproducible build and configuration | [CFG-05](#cfg-05), [CFG-02](#cfg-02), [CFG-01](#cfg-01), [CFG-03](#cfg-03), [CFG-04](#cfg-04), CI for the back end from [OPS-01](#ops-01) |
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
-| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, [PER-04](#per-04). Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
+| A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | [BUG-11](#bug-11), [ERR-01](#err-01) |
 | A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |

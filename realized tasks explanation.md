@@ -11,9 +11,10 @@ This file explains what was done for each completed task, and why. The issue lis
 | [PER-02](#per-02-entity-modelling) | A3 | `166271b` | ✅ DONE |
 | [BUG-01 improvements](#bug-01-improvements-auditableentity-instant-times-and-authors) | A3 | `bbbeda6` | ✅ DONE |
 | [ARC-04](#arc-04-user-entity-cleanup-email-and-password-policy) | A3 | `bed3daf` | ✅ DONE |
-| [PER-01](#per-01-flyway-owns-the-schema) | A3 | the PER-01 commit (after `5e3232c`) | ✅ DONE |
+| [PER-01](#per-01-flyway-owns-the-schema) | A3 | `f79c327` | ✅ DONE |
+| [PER-04](#per-04-transaction-boundaries) | A3 | `c4abc23` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. Stage A3 (persistence) has started. Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. Next is stage A4 (BUG-11, ERR-01). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -670,7 +671,7 @@ PER-01: Flyway. All three schema changes of A3 are now done (PER-02, BUG-01 impr
 
 ## PER-01: Flyway owns the schema
 
-> Stage A3 of the back-end plan (section 8), the fourth persistence step. Full build: 165 tests pass (161 before + 4 new), then the formatting check. In the build log, Flyway applies `V1` on a fresh Postgres for every test context, and Hibernate validates the result.
+> Stage A3 of the back-end plan (section 8), the fourth persistence step. Done in `f79c327` (2026-12-15). Full build: 165 tests pass (161 before + 4 new), then the formatting check. In the build log, Flyway applies `V1` on a fresh Postgres for every test context, and Hibernate validates the result.
 
 ### The problem
 
@@ -779,3 +780,108 @@ From now on, schema changes arrive as migrations, so these resets are over.
 ### What's next
 
 PER-04, the last step of stage A3.
+
+---
+
+## PER-04: Transaction boundaries
+
+> Stage A3 of the back-end plan (section 8), the fifth and last persistence step. Done in `c4abc23` (2026-12-23). 8 files, +157 / −13 lines. Full build: 171 tests pass (165 before + 6 new), then the formatting check. **This completes stage A3.**
+
+### Background
+
+A **transaction** groups database operations so they all succeed or all fail, and so the data a method reads doesn't change under it halfway. In Spring, `@Transactional` on a public service method opens one when the method starts and commits it when it returns (or rolls it back if it throws).
+
+Part of PER-04 was already done before this step: no `jakarta.transaction.Transactional` import was left, and `AuthenticationService` no longer used `UserRepository` directly. This step closes the rest.
+
+### The problem
+
+| Problem | Where | What could go wrong |
+|---|---|---|
+| Write methods without a transaction | `UserService.saveUser` | The duplicate-email check and the insert ran as two separate operations. Two requests at the same time could both pass the check; the second insert then hits the unique constraint as an unexpected error instead of a clean "email already exists" |
+| Read methods without a transaction | `UserService.findById`, `PermissionService` | Each repository call got its own short transaction, and lazy relations loaded later fail outside it. `readOnly = true` also lets Hibernate skip dirty checking (comparing every loaded entity before commit), which saves work |
+| An unused `saveUser(User)` | `UserService` | It saved any `User` object as given, bypassing the duplicate check and the password hashing of the real method. Unused today, an easy trap tomorrow |
+| One check and one insert per permission | `PermissionInitializer` | At every startup: an `existsByName` query per declared permission, then one `INSERT` per missing one. 12 permissions today, and it grows with every feature |
+| Inserts never batched | Hibernate configuration | PER-02 switched every table to sequences so inserts *could* be batched, but batching was never switched on, so `saveAll` still sent one statement per row |
+| No rule against regressions | — | Nothing stopped someone from importing the Jakarta annotation again, or from putting `@Transactional` on a controller |
+
+### The commit, explained point by point
+
+#### 1. "UserService: saveUser is @Transactional, findById is read-only; remove the unused saveUser(User)"
+
+- **`saveUser` in one transaction.** The check (`existsByEmail`), the role lookup and the insert now share one transaction. If anything throws, nothing is saved. The unique constraint `uk_users_email` (ARC-04) remains the final guard for two requests racing each other; the transaction makes the method's own steps consistent.
+- **`findById` read-only.** It only reads, so `readOnly = true` tells Hibernate and the PostgreSQL driver there's nothing to flush or write.
+- **`saveUser(User)` deleted.** Nothing called it (checked with a search over `src`). A service method should protect its aggregate's rules; one that saves whatever it's given doesn't. `saveUser(CreateUserRequestDTO)` stays: step 1.6 (`POST /users`) rewrites it.
+
+#### 2. "PermissionService: read-only transactions"
+
+`@Transactional(readOnly = true)` on the **class** applies to every public method. That fits this service: permission rows are written only by the startup sync, never through it. `RoleService.save` and `updateRole` call `findByNameIn` (through `resolvePermissions`) inside their own write transaction. Spring's default propagation (`REQUIRED`) makes the inner call join the outer transaction, so the read-only marker doesn't interfere with the role write.
+
+#### 3. "PermissionInitializer: one findAllNames() query and one saveAll"
+
+```java
+Set<String> existing = permissionRepository.findAllNames();   // select p.name from Permission p
+List<Permission> missing = declared.stream()
+        .map(PermissionDefinition::value)
+        .distinct()
+        .filter(name -> !existing.contains(name))
+        .map(Permission::named)
+        .toList();
+permissionRepository.saveAll(missing);
+```
+
+- **`findAllNames()`** is a JPQL query that returns only the `name` column, so no entity is loaded or tracked.
+- **The difference is computed in memory.** `distinct()` guards against the same name being declared twice in code.
+- **`saveAll` once.** With batching on (point 4), the missing permissions go to the database in one batch. On a database where everything exists, startup does a single read.
+- The method stays `@Transactional`, so a failure halfway inserts nothing.
+- The build log shows both cases: a fresh database logs "12 declared in code, 12 created", the second run "0 created".
+
+#### 4. "JDBC batching in every profile"
+
+```yaml
+spring.jpa.properties.hibernate:
+  jdbc.batch_size: 50
+  order_inserts: true
+  order_updates: true
+```
+
+- **`batch_size: 50`** lets Hibernate send up to 50 `INSERT`/`UPDATE` statements in one round trip. 50 matches `allocationSize = 50` of the sequences, so one id block fills one batch.
+- **`order_inserts` / `order_updates`** group statements by table. Without them, saving a role and its grants alternates `role`, `role_permission`, `role`… and each table switch ends the batch.
+- **Why it only works now.** With `IDENTITY` ids (what `Role` used before PER-02), Hibernate must run each insert alone to learn the id, so batching is impossible. PER-02 removed that obstacle; this switches the benefit on.
+- In `application.yml`, so every profile gets it (dev's `format_sql` is merged with it, not replaced).
+
+#### 5. "ArchitectureTest: no jakarta Transactional, no @Transactional on controllers"
+
+| Rule | What it stops | Why |
+|---|---|---|
+| `onlySpringTransactionalIsUsed` | Any dependency on `jakarta.transaction.Transactional` | The Jakarta annotation has no `readOnly` and different rollback rules. Two annotations with the same name and different behaviour is a classic source of bugs, and the IDE often offers the wrong import first |
+| `controllersAreNotTransactional` | `@Transactional` on a controller class **or method** | A transaction belongs to the service method that owns the work. On a controller, it would stay open during JSON serialization and hide lazy-loading bugs. It complements the ARC-02 rule "controllers don't use repositories" |
+
+The second rule checks both `beAnnotatedWith` (class level) and "depends on `Transactional`" (which ArchUnit also reports for method-level annotations). **Both rules were tested by breaking them:** both annotations were added to `UserController` temporarily, each rule failed with its message, and the file was restored unchanged.
+
+#### 6. The tests
+
+| Test | Type | What it proves |
+|---|---|---|
+| `PermissionInitializerTest` (3 tests) | Unit, mocked repository, real `PermissionRegistry` | Only the missing permission is saved; nothing new when everything exists; every declared permission once on an empty database. Each test ends with `verifyNoMoreInteractions`: exactly one `findAllNames` and one `saveAll`, so a per-row `existsByName` or `save` would fail it |
+| `JdbcBatchingTest` (1 test) | Spring Boot + Postgres | The three batching settings really reach Hibernate's `EntityManagerFactory` (a typo in the YAML key would be silently ignored otherwise) |
+| `ArchitectureTest` (+2 rules) | ArchUnit | See point 5 |
+
+### Decisions
+
+- **Startup initializers keep their own `@Transactional`.** Each one is a single unit of work that must succeed or fail as a whole. They're in `bootstrap/`, not controllers, so the new rule doesn't apply to them.
+- **Class-level `readOnly` only on `PermissionService`**, where every method reads. `UserService` and `RoleService` mix reads and writes, so they're annotated per method.
+- **`open-in-view: false` is still not set.** It's part of BUG-04 (stage A6), which also fixes the principal and filter issues it would expose.
+
+### Stage A3 in summary
+
+| Step | Commit | What it gave the boilerplate |
+|---|---|---|
+| PER-02 | `166271b` | One id strategy, safe equality, unique grants, optimistic locking |
+| BUG-01 improvements | `bbbeda6` | `AuditableEntity`: `Instant` times, authors, a controllable clock |
+| ARC-04 | `bed3daf` | A clean `User`: normalized email, one password policy, evolvable hashing |
+| PER-01 | `f79c327` | Flyway owns the schema; Hibernate only validates |
+| PER-04 | `c4abc23` | Transactions at service boundaries, batched writes, rules that keep it so |
+
+### What's next
+
+Stage A4, one error contract: BUG-11, then ERR-01.
