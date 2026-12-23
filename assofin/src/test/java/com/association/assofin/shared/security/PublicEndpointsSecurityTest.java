@@ -54,7 +54,7 @@ class PublicEndpointsSecurityTest {
     void anonymousRequestIsRejected(String path) throws Exception {
         mockMvc.perform(get(path))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.AUTHENTICATION_REQUIRED.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.AUTHENTICATION_REQUIRED.name()));
     }
 
     @ParameterizedTest
@@ -73,7 +73,7 @@ class PublicEndpointsSecurityTest {
                                 {"email": "nobody@test.local", "password": "a-wrong-password"}
                                 """))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.BAD_CREDENTIALS.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.BAD_CREDENTIALS.name()));
     }
 
     @Test

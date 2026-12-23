@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
 import {messageSeverity, NotificationService} from '@core/services/notification.service';
+import { toApiProblem } from '@core/models/api-problem';
 
 export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
 
@@ -15,6 +16,8 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
       if (!(error instanceof HttpErrorResponse)) {
         return throwError(() => error);
       }
+      // Every API error body is an ApiProblem (RFC 9457); null for network errors.
+      const problem = toApiProblem(error);
       switch (error.status) {
         // ======================================================
         // 400 Bad Request
@@ -23,6 +26,8 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
           notificationService.show({
             severity: messageSeverity.error,
             summary: 'Invalid request.',
+            // e.g. "The request contains invalid values. See errors."; forms read problem.errors themselves.
+            detail: problem?.detail,
           });
           break;
 
@@ -68,6 +73,8 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
             severity: messageSeverity.error,
             summary:
               'Internal service failure. Our engineers are investigating.',
+            // The same id is in the server log: users can quote it to support.
+            detail: problem?.errorId ? `Reference: ${problem.errorId}` : undefined,
           });
           break;
 

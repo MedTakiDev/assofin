@@ -2,7 +2,8 @@ import { Component, inject, signal } from '@angular/core';
 import { AuthService } from '@auth/services/auth.service';
 import { Router } from '@angular/router';
 import { LoginRequestDto } from '@auth/dto/login-request.dto';
-import { NotificationService } from '@core/services/notification.service';
+import { toApiProblem } from '@core/models/api-problem';
+import { messageSeverity, NotificationService } from '@core/services/notification.service';
 
 @Component({
   imports: [],
@@ -31,10 +32,25 @@ export class LoginPage {
         console.log(data.message);
         this.router.navigateByUrl('/'); //navigate user to the main view
       },
-      error: (err) => {
+      error: (err: unknown) => {
         this.isLoading.set(false);
-        this.errorMessage.set(err.error?.message || 'Invalid email or password. Please try again.');
-        this.notificationService.show(err.message);
+        // ApiService rethrows the response body: an ApiProblem. Branch on its code, never on the text.
+        const problem = toApiProblem(err);
+        const message =
+          problem === null || problem.code === 'BAD_CREDENTIALS'
+            ? 'Invalid email or password. Please try again.'
+            : problem.detail;
+        this.errorMessage.set(message);
+
+        // The error interceptor already shows a toast for 400, 403, 5xx and network errors, but not
+        // for 401: a wrong email or password (BAD_CREDENTIALS) is notified here, once.
+        if (problem?.code === 'BAD_CREDENTIALS') {
+          this.notificationService.show({
+            severity: messageSeverity.error,
+            summary: 'Login failed',
+            detail: message,
+          });
+        }
       },
     });
   }

@@ -2,7 +2,9 @@ package com.association.assofin.shared.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -72,6 +74,56 @@ class GlobalExceptionHandlerTest {
     private MockMvc mockMvc;
 
     // ---------------------------------------------------------------------------------
+    // The format itself (ERR-01): RFC 9457 Problem Details everywhere
+    // ---------------------------------------------------------------------------------
+
+    @Test
+    @WithMockUser
+    void everyErrorIsAProblemDetailWithCodeTimestampAndInstance() throws Exception {
+        mockMvc.perform(get("/test-errors/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getDescription()))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("Role with id 5 not found"))
+                .andExpect(jsonPath("$.instance").value("/test-errors/not-found"))
+                .andExpect(jsonPath("$.code").value("ENTITY_NOT_FOUND"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern("\\d{4}-\\d{2}-\\d{2}T.+Z")))
+                .andExpect(jsonPath("$.errorId").doesNotExist())
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                // the old ExceptionResponse fields are gone
+                .andExpect(jsonPath("$.businessCode").doesNotExist())
+                .andExpect(jsonPath("$.exceptionDec").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser
+    void frameworkErrorsUseTheSameFormat() throws Exception {
+        mockMvc.perform(get("/test-errors/body"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.code").value("HTTP_METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.instance").value("/test-errors/body"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    @WithMockUser
+    void validationErrorsAreAListOfFieldAndMessage() throws Exception {
+        mockMvc.perform(post("/test-errors/body")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"\", \"email\": \"not-an-email\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors").isArray())
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("name", "email")))
+                .andExpect(jsonPath("$.errors[0].message").isString());
+    }
+
+    // ---------------------------------------------------------------------------------
     // Catch-all and infrastructure errors
     // ---------------------------------------------------------------------------------
 
@@ -80,7 +132,7 @@ class GlobalExceptionHandlerTest {
     void unexpectedExceptionReturnsGeneric500WithErrorIdThatIsLogged(CapturedOutput output) throws Exception {
         MvcResult result = mockMvc.perform(get("/test-errors/unexpected"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.SERVER_ERROR.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.SERVER_ERROR.name()))
                 .andExpect(content().string(not(containsString(SECRET))))
                 .andReturn();
 
@@ -94,7 +146,7 @@ class GlobalExceptionHandlerTest {
     void mailFailureReturns503WithoutSmtpDetails() throws Exception {
         mockMvc.perform(get("/test-errors/mail"))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MAIL_SERVICE_UNAVAILABLE.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.MAIL_SERVICE_UNAVAILABLE.name()))
                 .andExpect(jsonPath("$.errorId").exists())
                 .andExpect(content().string(not(containsString(SECRET))));
     }
@@ -104,7 +156,7 @@ class GlobalExceptionHandlerTest {
     void dataIntegrityViolationReturns409WithoutDatabaseDetails() throws Exception {
         mockMvc.perform(get("/test-errors/data-integrity"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.DATA_CONFLICT.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.DATA_CONFLICT.name()))
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -113,7 +165,7 @@ class GlobalExceptionHandlerTest {
     void staleUpdateReturns409WithoutEntityDetails() throws Exception {
         mockMvc.perform(get("/test-errors/optimistic-lock"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.CONCURRENT_MODIFICATION.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.CONCURRENT_MODIFICATION.name()))
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -122,7 +174,7 @@ class GlobalExceptionHandlerTest {
     void springMailFailureReturns503WithoutSmtpDetails() throws Exception {
         mockMvc.perform(get("/test-errors/spring-mail"))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MAIL_SERVICE_UNAVAILABLE.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.MAIL_SERVICE_UNAVAILABLE.name()))
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -135,13 +187,13 @@ class GlobalExceptionHandlerTest {
     void businessExceptionsTakeStatusAndCodeFromTheCatalog() throws Exception {
         mockMvc.perform(get("/test-errors/not-found"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getCode()))
-                .andExpect(jsonPath("$.errorMessage").value("Role with id 5 not found"));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_NOT_FOUND.name()))
+                .andExpect(jsonPath("$.detail").value("Role with id 5 not found"));
 
         mockMvc.perform(get("/test-errors/already-exists"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.getCode()))
-                .andExpect(jsonPath("$.errorMessage").value("Role with name ADMIN already exists"));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.name()))
+                .andExpect(jsonPath("$.detail").value("Role with name ADMIN already exists"));
     }
 
     /** Hibernate throws these with messages naming entity classes and ids: never returned. */
@@ -150,12 +202,12 @@ class GlobalExceptionHandlerTest {
     void jpaExceptionsReturnTheCatalogTextOnly() throws Exception {
         mockMvc.perform(get("/test-errors/jpa-not-found"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_NOT_FOUND.name()))
                 .andExpect(content().string(not(containsString(SECRET))));
 
         mockMvc.perform(get("/test-errors/jpa-exists"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.name()))
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -168,7 +220,7 @@ class GlobalExceptionHandlerTest {
     void unknownUrlReturns404() throws Exception {
         mockMvc.perform(get("/test-errors/does-not-exist"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENDPOINT_NOT_FOUND.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENDPOINT_NOT_FOUND.name()));
     }
 
     @Test
@@ -182,7 +234,7 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test-errors/body"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string(HttpHeaders.ALLOW, containsString("POST")))
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.HTTP_METHOD_NOT_ALLOWED.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.HTTP_METHOD_NOT_ALLOWED.name()));
     }
 
     @Test
@@ -192,7 +244,7 @@ class GlobalExceptionHandlerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": "))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MALFORMED_REQUEST.getCode()))
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.MALFORMED_REQUEST.name()))
                 .andExpect(content().string(not(containsString("JSON parse error"))))
                 .andExpect(content().string(not(containsString("Source:"))));
     }
@@ -204,7 +256,7 @@ class GlobalExceptionHandlerTest {
                         .contentType(MediaType.TEXT_PLAIN)
                         .content("hello"))
                 .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MEDIA_TYPE_NOT_SUPPORTED.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.MEDIA_TYPE_NOT_SUPPORTED.name()));
     }
 
     @Test
@@ -212,7 +264,7 @@ class GlobalExceptionHandlerTest {
     void typeMismatchReturns400() throws Exception {
         mockMvc.perform(get("/test-errors/number/abc"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.MALFORMED_REQUEST.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.MALFORMED_REQUEST.name()));
     }
 
     // ---------------------------------------------------------------------------------
@@ -226,10 +278,9 @@ class GlobalExceptionHandlerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"\", \"email\": \"" + SECRET + "\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.VALIDATION_FAILED.getCode()))
-                .andExpect(jsonPath("$.errors.name").exists())
-                .andExpect(jsonPath("$.errors.email").exists())
-                .andExpect(jsonPath("$.validationErrors").isArray())
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.VALIDATION_FAILED.name()))
+                .andExpect(jsonPath("$.errors[?(@.field == 'name')]").isNotEmpty())
+                .andExpect(jsonPath("$.errors[?(@.field == 'email')]").isNotEmpty())
                 .andExpect(content().string(not(containsString(SECRET))));
     }
 
@@ -238,8 +289,8 @@ class GlobalExceptionHandlerTest {
     void invalidRequestParamReturns400WithParameterName() throws Exception {
         mockMvc.perform(get("/test-errors/param").param("page", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.VALIDATION_FAILED.getCode()))
-                .andExpect(jsonPath("$.errors.page").exists());
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.VALIDATION_FAILED.name()))
+                .andExpect(jsonPath("$.errors[?(@.field == 'page')]").isNotEmpty());
     }
 
     @Test
@@ -247,8 +298,8 @@ class GlobalExceptionHandlerTest {
     void constraintViolationReturns400WithFieldErrors() throws Exception {
         mockMvc.perform(get("/test-errors/constraint"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.VALIDATION_FAILED.getCode()))
-                .andExpect(jsonPath("$.errors.email").exists());
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.VALIDATION_FAILED.name()))
+                .andExpect(jsonPath("$.errors[?(@.field == 'email')]").isNotEmpty());
     }
 
     // ---------------------------------------------------------------------------------
@@ -260,14 +311,23 @@ class GlobalExceptionHandlerTest {
     void missingPermissionReturns403FromAccessDeniedHandler() throws Exception {
         mockMvc.perform(get("/roles").param("page", "0").param("size", "20"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ACCESS_DENIED.getCode()));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.instance").value("/roles"))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ACCESS_DENIED.name()));
     }
 
     @Test
     void anonymousUserReturns401FromEntryPoint() throws Exception {
         mockMvc.perform(get("/roles").param("page", "0").param("size", "20"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.AUTHENTICATION_REQUIRED.getCode()));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.title").value(BusinessErrorCodes.AUTHENTICATION_REQUIRED.getDescription()))
+                .andExpect(jsonPath("$.instance").value("/roles"))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.AUTHENTICATION_REQUIRED.name()));
     }
 
     @Test
@@ -276,15 +336,18 @@ class GlobalExceptionHandlerTest {
         String badCredentials = bodyOf("/test-errors/bad-credentials");
         assertThat(bodyOf("/test-errors/locked")).isEqualTo(badCredentials);
         assertThat(bodyOf("/test-errors/disabled")).isEqualTo(badCredentials);
-        assertThat(badCredentials).contains("\"businessCode\":" + BusinessErrorCodes.BAD_CREDENTIALS.getCode());
+        assertThat(badCredentials).contains("\"code\":\"" + BusinessErrorCodes.BAD_CREDENTIALS.name() + "\"");
     }
 
+    /** The body without the parts that differ per request (time and path), so bodies can be compared. */
     private String bodyOf(String url) throws Exception {
         return mockMvc.perform(get(url))
                 .andExpect(status().isUnauthorized())
                 .andReturn()
                 .getResponse()
-                .getContentAsString();
+                .getContentAsString()
+                .replaceAll("\"timestamp\":\"[^\"]*\"", "")
+                .replaceAll("\"instance\":\"[^\"]*\"", "");
     }
 
     // ---------------------------------------------------------------------------------

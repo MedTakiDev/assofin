@@ -34,8 +34,8 @@ class RoleErrorsTest {
                                 {"name": "ADMIN", "permissions": []}
                                 """))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.getCode()))
-                .andExpect(jsonPath("$.errorMessage").value("Role with name ADMIN already exists"));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_ALREADY_EXISTS.name()))
+                .andExpect(jsonPath("$.detail").value("Role with name ADMIN already exists"));
     }
 
     @Test
@@ -46,8 +46,8 @@ class RoleErrorsTest {
                                 {"name": "ANY", "permissions": []}
                                 """))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getCode()))
-                .andExpect(jsonPath("$.errorMessage").value("Role with id 999999999 not found"));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_NOT_FOUND.name()))
+                .andExpect(jsonPath("$.detail").value("Role with id 999999999 not found"));
     }
 
     @Test
@@ -56,6 +56,6 @@ class RoleErrorsTest {
                                 {"name": "BUG11_TEST", "permissions": ["no::such"]}
                                 """))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.businessCode").value(BusinessErrorCodes.ENTITY_NOT_FOUND.getCode()));
+                .andExpect(jsonPath("$.code").value(BusinessErrorCodes.ENTITY_NOT_FOUND.name()));
     }
 }
