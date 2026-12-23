@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 27 done · 8 partial · 20 open · 2 obsolete · 1 deferred (updated 2026-12-24: BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 28 done · 8 partial · 19 open · 2 obsolete · 1 deferred (updated 2026-12-24: BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -48,14 +48,14 @@
 | [SEC-09](#sec-09) | ⬜ OPEN | Still open. Refresh tokens moved to AUTH-01. |
 | [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`). Improvements done in `bbbeda6`: `AuditableEntity`, `Instant`, a `Clock`-backed time source, `createdBy`/`updatedBy`. |
 | [BUG-02](#bug-02) | ✅ DONE | `RoleInitializer` + `AdminUserInitializer`, tested. |
-| [BUG-03](#bug-03) | ✅ DONE | Fixed for system roles (`641e42a`), proven by a test. One validation gap moved to BUG-10. |
+| [BUG-03](#bug-03) | ✅ DONE | Fixed for system roles (`641e42a`), proven by a test. The validation gap moved to BUG-10 is closed (`4b16225`). |
 | [BUG-04](#bug-04) | 🟡 PARTIAL | Root cause fixed (`a5c3b50`). Principal, filter and open-in-view remain. |
 | [BUG-05](#bug-05) | ⬜ OPEN | Still open: `UserProfileResponseDTO` holds `Role role`. |
 | [BUG-06](#bug-06) | ⏸️ DEFERRED | No mail is sent today. Applies only when mail returns. |
 | [BUG-07](#bug-07) | 🗑️ OBSOLETE | The activation flow was removed in Phase 1. |
 | [BUG-08](#bug-08) | ✅ DONE | Fixed in `8092269`. The ArchUnit rule moves to ARC-02. |
 | [BUG-09](#bug-09) | ✅ DONE | `065ac4d`: `GET /roles` works without parameters, whitelisted sort, shared `PageResponse<T>`. N+1 left to PER-03. |
-| [BUG-10](#bug-10) | ⬜ OPEN | Still open. No DELETE endpoint, no system-role protection. |
+| [BUG-10](#bug-10) | ✅ DONE | `4b16225`: PATCH semantics, role-name rules, `DELETE /roles/{id}`, system roles protected (V3 `system` column). |
 | [BUG-11](#bug-11) | ✅ DONE | `157a6d5`: `BusinessException` hierarchy, one handler using the catalog status, no generic exceptions in services (ArchUnit). |
 | [ERR-01](#err-01) | ✅ DONE | `ae36534`: RFC 9457 Problem Details everywhere (401/403 included), stable string codes, OpenAPI schema, Angular `ApiProblem`. |
 | [PER-01](#per-01) | ✅ DONE | Flyway `V1__init_schema.sql`, `ddl-auto: validate` in every profile, `show-sql` gone from prod. Tests run the real migrations. |
@@ -913,7 +913,7 @@ Implement deterministic seeding of roles and their permissions:
 
 **Correction:** steps 1 and 2 are done (`SystemRole`, one `ROLE_` prefix). Step 4 is also covered: `BootstrapInitializersTest:85-88` asserts `ROLE_ADMIN` and rejects `ROLE_ROLE_ADMIN`. (An earlier version of this note wrongly said that test didn't exist.)
 
-**Remaining gap, tracked in [BUG-10](#bug-10):** step 3. `CreateRoleRequestDTO.name` is only `@NotNull`, so `POST /role` with `ROLE_MANAGER` still produces `ROLE_ROLE_MANAGER`, and blank names are accepted. Only a user with `role::create` can trigger it.
+**Remaining gap, tracked in [BUG-10](#bug-10):** step 3. `CreateRoleRequestDTO.name` is only `@NotNull`, so `POST /role` with `ROLE_MANAGER` still produces `ROLE_ROLE_MANAGER`, and blank names are accepted. Only a user with `role::create` can trigger it. **Closed by BUG-10 (`4b16225`):** names must match `^(?!ROLE_)[A-Z][A-Z0-9_]*$`, at most 50 characters.
 
 
 > ⚠️ **Handled in [Phase 1](#phase-1), step [1.5](#phase-1-5)** (`SystemRole` names stored without the `ROLE_` prefix).
@@ -1114,7 +1114,19 @@ Fix role listing pagination:
 <a id="bug-10"></a>
 ### BUG-10 🟠 PATCH requires all fields
 
-> **⬜ OPEN** · Still open. No DELETE endpoint, no system-role protection.
+> **✅ DONE** (2026-12-24) · `4b16225` (back end only). Full build: 240 tests pass (210 before + 30 new), then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | Added from BUG-03: role-name rules | ✅ `RoleNameRules`, shared by create and update: `^(?!ROLE_)[A-Z][A-Z0-9_]*$`, at most 50 characters. No spaces allowed, so the `trim()` calls (and their NPE) are gone |
+> | 1. PATCH: no `@NotNull`, validate when present | ✅ Null = unchanged; a present `name` is `@Size(min = 1, max = 50)` plus the pattern; `permissions` replaces the whole set. Kept PATCH (not PUT) |
+> | 2. Create: `@NotBlank @Size @Pattern`, `permissions` `@NotNull`, `Set<@NotBlank String>` | ✅ As asked; `permissions` may be empty |
+> | 3. `DELETE /roles/{id}`, 409 when users hold it | ✅ `role:delete`, 204. 409 `RESOURCE_IN_USE` with the number of holders, counted in JPQL in `RoleRepository` (a `UserRepository` call would create a `role` ↔ `user` cycle). `fk_users_role` stays as the safety net. Grants go with the role |
+> | 4. Protect system roles (priority) | ✅ `system` column (`V3__role_system_flag.sql`, which also marks existing ADMIN and USER rows); `RoleInitializer` creates them with `Role.system(…)`. Rename or delete of a system role, and any change to ADMIN's permissions, is 409 `PROTECTED_RESOURCE`. Sending the current values back is allowed. USER's permissions stay editable. `RoleResponseDTO` exposes `system`. The ADMIN rename that stopped the application at startup is no longer possible |
+> | 5. Plural paths | ✅ Already `/roles` and `/users`; the front end doesn't call them yet |
+> | 6. 404 via `ResourceNotFoundException`, each branch tested | ✅ `RoleManagementTest` (29 cases: create and PATCH validation, PATCH semantics, delete branches, system roles) and `MigrationTest` (V3 on an existing database) |
+>
+> New in the catalog: `PROTECTED_RESOURCE` and `RESOURCE_IN_USE` (both 409), thrown with the reusable `BusinessRuleException`.
 
 **Added from [BUG-03](#bug-03):** validate role names here too: `@NotBlank`, `@Size(max = 50)`, `@Pattern("^[A-Z][A-Z0-9_]*$")`, and reject names starting with `ROLE_`.
 
@@ -2520,7 +2532,7 @@ release rolls back by itself.
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
-| A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, [BUG-10](#bug-10), [PER-03](#per-03) |
+| A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 

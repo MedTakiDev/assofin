@@ -17,8 +17,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [ERR-01](#err-01-one-error-format-rfc-9457-problem-details) | A4 | `ae36534` | ✅ DONE |
 | [ARC-01](#arc-01-self-registering-permissions-one-format) | A5 | `327c94b` | ✅ DONE |
 | [BUG-09](#bug-09-get-roles-works-without-parameters) | A5 | `065ac4d` | ✅ DONE |
+| [BUG-10](#bug-10-role-management-patch-delete-and-protected-system-roles) | A5 | `4b16225` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Stage A5 (extensible authorization) has started (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 → PER-03. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Stage A5 (extensible authorization) has started (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1346,3 +1347,97 @@ The paging tests never count roles exactly: other test classes add roles to the 
 ### What's next
 
 BUG-10: `UpdateRoleRequestDTO` has `@NotNull` on every field although the endpoint is `PATCH`; there's no DELETE endpoint and no protection of the system roles (ADMIN, USER).
+
+---
+
+## BUG-10: Role management, PATCH, DELETE and protected system roles
+
+> Stage A5 of the back-end plan (section 8), the third step. Done in `4b16225` (2026-12-24), back end only. 15 files, +463 / −14 lines. Full build: 240 tests pass (210 before + 30 new), then the formatting check.
+
+### The problem
+
+| Problem | Why it hurt |
+|---|---|
+| **ADMIN could be renamed** through `PATCH /roles/{id}` | The worst one. After a rename no user holds `ADMIN`, so at the next start `AdminUserInitializer` tries to create the admin, finds the email already taken, and **the application doesn't start**. Anyone with `role:update` could do it, by mistake or not |
+| ADMIN could be stripped of its permissions | Everybody is locked out until the next restart (`RoleInitializer` grants them back then) |
+| `@NotNull` on every field of a PATCH body | PATCH means "change what I send". Forcing every field turned it into a PUT, and contradicted the service's own null checks |
+| Role names not validated | Blank names were accepted, and `ROLE_MANAGER` became `ROLE_ROLE_MANAGER` once Spring Security added its prefix (gap left by BUG-03). `name().trim()` could throw a NullPointerException |
+| No DELETE endpoint | Although the `role:delete` permission existed |
+
+### The commit, explained point by point
+
+#### 1. "Role names: UPPER_SNAKE, at most 50 characters, never ROLE_"
+
+`role/dto/request/RoleNameRules` holds the rule once, used by both DTOs:
+
+```java
+static final String PATTERN = "^(?!ROLE_)[A-Z][A-Z0-9_]*$";
+```
+
+- `[A-Z][A-Z0-9_]*`: upper case letters, digits and `_`, starting with a letter. That's the style of `ADMIN`, `USER`, and of Spring's role names.
+- `(?!ROLE_)`: a *negative lookahead*, "not followed by `ROLE_`". `User.getAuthorities()` adds the prefix once; a name that already has it would get two.
+- At most 50 characters: a role name is a label, not a text.
+- **No trimming any more.** The pattern refuses spaces, so `"  EDITOR "` is a 400 instead of being silently changed, and the `trim()` calls that threw on `null` are gone.
+
+#### 2. "POST: permissions required but may be empty, no blank element"
+
+```java
+@NotNull Set<@NotBlank String> permissions
+```
+
+`@NotBlank` *inside* the type parameter is a container element constraint: it checks every element of the set. An empty set is fine (a role without permissions yet), a missing field isn't: the client must say what it wants.
+
+#### 3. "PATCH: a missing field is unchanged, a present one is validated"
+
+The `@NotNull` are gone; `name` keeps `@Size(min = 1, max = 50)` and the pattern. Bean Validation ignores `null` for those constraints, so "missing" passes and "present" is checked. `@Size(min = 1)` makes `""` a 400 rather than "unchanged". `permissions`, when present, replaces the whole set (replacing is clearer than add/remove operations in one PATCH).
+
+#### 4. "DELETE /roles/{id}"
+
+- Guarded by `@RequiresPermission(RolePermissions.Names.DELETE)` (ARC-01); returns **204 No Content**.
+- **Refused while users hold the role**: 409 `RESOURCE_IN_USE`, "Role EDITOR is still assigned to 3 user(s); reassign them first". The alternatives were worse: deleting the users, or leaving them without a role (the column is `not null`).
+- **How the holders are counted.** `RoleRepository.countUsersWithRole` is a JPQL query on `User`. Calling `UserRepository` from the role service would make `role` depend on `user`, while `user` already depends on `role` (`User` has a `Role`): ArchUnit's cycle rule would fail. JPQL names the entity as text, so there's no compile-time dependency. The foreign key `fk_users_role` still protects the data if two requests race.
+- The role's grants are removed with it (`orphanRemoval`, and `on delete cascade` in the schema).
+
+#### 5. "System roles: new system column"
+
+- **Why a column, not just the name.** The issue asked for it, and it makes the rule visible in the data and in the API (`system: true` in `RoleResponseDTO`, so a UI can grey out Rename and Delete). Since a system role can't be renamed, the flag and the name never disagree.
+- **`V3__role_system_flag.sql`** adds `system boolean not null default false` and sets it to `true` for the existing `ADMIN` and `USER` rows (with `updated_by = 'flyway:V3'`). On a fresh database there are no rows yet; `RoleInitializer` now creates both with the new factory `Role.system(name)`. API-created roles use `Role.named(name)`, so `system` can't be set from outside.
+- **The rules, in `RoleService`:**
+
+| Action | ADMIN | USER | Other roles |
+|---|---|---|---|
+| Rename | 409 | 409 | allowed |
+| Delete | 409 | 409 | allowed if nobody holds it |
+| Change permissions | 409 | **allowed** | allowed |
+
+  ADMIN must always hold every permission (that's what `RoleInitializer` guarantees). USER is the default role for members, and choosing its permissions is exactly what an administrator should be able to do.
+- **Sending the current values back is not a change.** A form usually sends the whole role. `{"name": "ADMIN", "permissions": [...all...]}` on ADMIN is a 200, not a 409. Only a real difference is refused.
+
+#### 6. "BusinessRuleException and two new catalog codes"
+
+- `PROTECTED_RESOURCE` (409, "The resource is protected") and `RESOURCE_IN_USE` (409, "The resource is still in use"). They're **generic on purpose**: any future feature with a protected or referenced resource (a closed financial year, an account with transactions) reuses them. The `detail` says which resource.
+- `shared/error/BusinessRuleException(code, message)` is the reusable exception for "a rule refused this". Thanks to BUG-11 nothing else is needed: the handler takes the status from the code, and ERR-01's OpenAPI schema lists the new codes automatically.
+
+#### 7. The tests
+
+`RoleManagementTest` (29 cases, with all four role permissions; every test uses its own random role name, because the database is shared):
+
+| Group | Cases |
+|---|---|
+| Create | 8 invalid names (`""`, `" "`, `editor`, `Editor`, `1EDITOR`, `MY ROLE`, `ROLE_EDITOR`, `EDITOR-X`); 51 characters; missing `permissions` (400) but `[]` accepted; a blank permission |
+| PATCH | only the name changes; only the permissions change; `{}` changes nothing; 3 invalid present names; unknown id is 404; a taken name is 409 |
+| DELETE | deleted (then 404 on a second delete); 409 `RESOURCE_IN_USE` with the exact message while a user (inserted with SQL) holds it; 403 without `role:delete` |
+| System roles | ADMIN and USER can't be renamed or deleted; ADMIN can't lose its permissions; resending the current values is a 200; USER's permissions are editable (restored in a `finally`, because `BootstrapInitializersTest` expects USER without permissions) |
+
+`MigrationTest.v3MarksTheExistingSystemRoles`: on a separate schema migrated to V2, insert ADMIN, USER and EDITOR, migrate to the latest, and check only ADMIN and USER are `system`.
+
+### Decisions
+
+- **PATCH, not PUT.** The prompt allowed either "but be consistent". PATCH with "null = unchanged" was the intent of the existing service code.
+- **Refuse deleting a role in use** instead of cascading or reassigning: removing access from people should be an explicit decision.
+- **Generic codes** rather than `SYSTEM_ROLE_PROTECTED` / `ROLE_IN_USE`: the catalog belongs to the boilerplate, not to one feature.
+- **USER stays editable**, ADMIN doesn't (see the table above).
+
+### What's next
+
+PER-03, the last step of stage A5: the N+1 queries when listing roles and building authorities, and the JWT filter that loads the user from the database on every request.
