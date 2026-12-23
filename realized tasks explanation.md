@@ -16,8 +16,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [BUG-11](#bug-11-business-failures-as-domain-exceptions) | A4 | `157a6d5` | ✅ DONE |
 | [ERR-01](#err-01-one-error-format-rfc-9457-problem-details) | A4 | `ae36534` | ✅ DONE |
 | [ARC-01](#arc-01-self-registering-permissions-one-format) | A5 | `327c94b` | ✅ DONE |
+| [BUG-09](#bug-09-get-roles-works-without-parameters) | A5 | `065ac4d` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Stage A5 (extensible authorization) has started (2026-12-24): ARC-01 ✅ → BUG-09 → BUG-10 → PER-03. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Stage A5 (extensible authorization) has started (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 → PER-03. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1259,3 +1260,89 @@ On the next start the rows are created and granted to ADMIN. Nothing else change
 ### What's next
 
 BUG-09: `RolePageRequestDTO` has `@Min(20)` on `size` and primitive `page`/`size` that default to 0, so `GET /roles` without parameters is a 400.
+
+---
+
+## BUG-09: GET /roles works without parameters
+
+> Stage A5 of the back-end plan (section 8), the second step. Done in `065ac4d` (2026-12-24), back end only. 12 files, +201 / −40 lines. Full build: 210 tests pass (200 before + 10 new), then the formatting check.
+
+### The problem
+
+```java
+public record RolePageRequestDTO(@Min(0) int page, @Min(20) @Max(100) int size) {}
+```
+
+| Problem | Why it hurt |
+|---|---|
+| `int`, not `Integer` | A missing query parameter can't be "nothing" for a primitive: Spring binds it as `0` |
+| `@Min(20)` on `size` | Probably meant as "default 20", but it's a **minimum**: `size=0` (what a missing parameter became) fails, and so does `size=10` |
+| Together | `GET /roles` with no parameters was always **400**. Every test worked around it with `?page=0&size=20` |
+| `@Valid @NotNull` on a query-bound record | `@NotNull` is meaningless there: Spring always creates the object |
+| Sorting fixed to `id` | No way to list roles by name |
+| `RolePageResponseDTO` | A page type usable only for roles; the next feature would copy it. No `totalPages` |
+
+### The commit, explained point by point
+
+#### 1. "Integer fields defaulted in a compact constructor"
+
+```java
+public RolePageRequestDTO {
+    page = Objects.requireNonNullElse(page, 0);
+    size = Objects.requireNonNullElse(size, DEFAULT_SIZE);   // 20
+    sort = Objects.requireNonNullElse(sort, "id");
+    direction = Objects.requireNonNullElse(direction, "asc");
+}
+```
+
+A record's **compact constructor** runs whenever the record is created, including when Spring binds query parameters to it. A missing parameter arrives as `null` (possible now that the fields are `Integer`) and gets its default there. Bean Validation runs **after** construction, so it checks the final values: `page ≥ 0`, `1 ≤ size ≤ 100`. The constants `DEFAULT_SIZE` and `MAX_SIZE` give the numbers a name.
+
+#### 2. "Sorting on whitelisted properties only, with id as a tie-breaker"
+
+- `sort` accepts `id`, `name` or `createdAt`; `direction` accepts `asc` or `desc`. Both are checked with `@Pattern`, with a readable message ("must be one of: id, name, createdAt").
+- **Why a whitelist.** Without it a client could sort on any entity property: an internal field, or an unindexed column that makes the database scan the whole table on every request.
+- **Why the tie-breaker.** If two rows have the same sort value, SQL doesn't guarantee their order, so a row could appear on two pages, or on none. Adding `id` (unique) as a second key makes the order total. Sorting by `id` alone needs nothing more.
+
+#### 3. "shared/web/PageResponse<T>"
+
+```java
+public record PageResponse<T>(List<T> content, int page, int size, long totalElements, int totalPages) {
+    public static <E, T> PageResponse<T> from(Page<E> page, Function<? super E, ? extends T> mapper) { ... }
+}
+```
+
+- **Generic**, in `shared/web`: every future list endpoint returns the same shape, and the front end can have one paging component.
+- **Why not return Spring Data's `Page`.** Its JSON form is an implementation detail that Spring itself warns about (it logs a warning and the shape changed between versions). Our record is a stable contract.
+- `from(page, roleMapper::toDto)` maps each element with the one existing mapping method, inside the service's transaction. `RolePageResponseDTO` and `RoleMapper.toPageDto` are deleted.
+- `totalPages` is new; a pager needs it.
+
+#### 4. "@ParameterObject: Swagger shows the parameters"
+
+Without it, springdoc documented the record as a single object parameter named `request`, which isn't how a client calls it. `@ParameterObject` lists `page`, `size`, `sort` and `direction` as separate optional query parameters; `@Schema` on each record component gives the description, default and allowed values. The pointless `@NotNull` is removed.
+
+#### 5. "A query value that can't be converted answers invalid value"
+
+Found while testing: `?page=abc` fails **before** validation, when Spring converts the text to `Integer`. That error's message is "Failed to convert property value of type 'java.lang.String' to required type 'java.lang.Integer'…", and it went straight into the response. `GlobalExceptionHandler` now checks `error.isBindingFailure()` and returns "invalid value" for those. It's the ERR-01 rule (no internals in responses), applied to a case it had missed.
+
+#### 6. The tests
+
+| Test | What it proves |
+|---|---|
+| `withoutParametersReturnsTheFirstPageOf20` | The bug itself: 200, page 0, size 20, `totalPages` present, ADMIN listed |
+| `sizeAndPageAreApplied` | `size=1&page=1` gives one role on the second page, and at least two pages |
+| `sortsByNameDescending` / `theDefaultOrderIsById` | The order really is applied |
+| `anInvalidParameterIsA400NamingTheParameter` (6 cases) | `size=500`, `size=0`, `page=-1`, `sort=password`, `direction=sideways`, `page=abc`: each is `VALIDATION_FAILED` with the right `field`, and no message contains `java.` |
+| `ApiDocsExposedTest` | The four parameters are documented and none is required |
+| Existing tests | The `?page=0&size=20` workaround is removed from `GlobalExceptionHandlerTest`, `AuthCookieFlowTest` and `BootstrapInitializersTest`, as the issue's correction asked |
+
+The paging tests never count roles exactly: other test classes add roles to the same database.
+
+### Decisions
+
+- **The record, not `Pageable`** (the prompt offered both). `Pageable` accepts any sort property, so it would need a separate whitelist, and springdoc documents it less precisely. The record keeps defaults, limits and allowed values in one file.
+- **`size=500` is a 400, not capped to 100.** A silent cap returns fewer rows than asked, and the client can't tell why.
+- **The N+1** (prompt step 4) is PER-03's job, at the end of stage A5.
+
+### What's next
+
+BUG-10: `UpdateRoleRequestDTO` has `@NotNull` on every field although the endpoint is `PATCH`; there's no DELETE endpoint and no protection of the system roles (ADMIN, USER).
