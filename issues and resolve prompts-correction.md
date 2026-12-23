@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 24 done · 9 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-23: BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 25 done · 8 partial · 22 open · 2 obsolete · 1 deferred (updated 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -57,7 +57,7 @@
 | [BUG-09](#bug-09) | ⬜ OPEN | Still open: `@Min(20)` and primitive `int`. |
 | [BUG-10](#bug-10) | ⬜ OPEN | Still open. No DELETE endpoint, no system-role protection. |
 | [BUG-11](#bug-11) | ✅ DONE | `157a6d5`: `BusinessException` hierarchy, one handler using the catalog status, no generic exceptions in services (ArchUnit). |
-| [ERR-01](#err-01) | 🟡 PARTIAL | Status from catalog, field errors and the `BusinessException` hierarchy (BUG-11) done. RFC 9457 open. |
+| [ERR-01](#err-01) | ✅ DONE | `ae36534`: RFC 9457 Problem Details everywhere (401/403 included), stable string codes, OpenAPI schema, Angular `ApiProblem`. |
 | [PER-01](#per-01) | ✅ DONE | Flyway `V1__init_schema.sql`, `ddl-auto: validate` in every profile, `show-sql` gone from prod. Tests run the real migrations. |
 | [PER-02](#per-02) | ✅ DONE | `166271b`: one sequence per table, safe `equals`/`hashCode`, unique grants, `@Version` with a 409. `LocalDate` → `Instant` moved to the BUG-01 improvements. |
 | [PER-03](#per-03) | ⬜ OPEN | Still open. Keep the per-request user load. |
@@ -1163,9 +1163,21 @@ Add tests for each mapped status.
 <a id="err-01"></a>
 ### ERR-01 🟠 Error contract and exception design
 
-> **🟡 PARTIAL** · Status from catalog and field errors done. RFC 9457 and domain exceptions open.
+> **✅ DONE** (2026-12-23) · `ae36534` (back end and front end in one commit). Full build: 185 tests pass, then the formatting check. Front end type-checked with `tsc`; its specs run once [FE-09](#fe-09) is fixed. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. RFC 9457 with `code`, trace id, `timestamp`, `errors` | ✅ Every error is `application/problem+json`: `type` (`about:blank`), `title` (catalog), `status`, `detail`, `instance` (request path), `code` (the catalog constant name, e.g. `ENTITY_NOT_FOUND`), `timestamp`, `errorId` (5xx only) and `errors` (`[{field, message}]`, validation only). Built in one place, `shared/error/ProblemDetails`. No `spring.mvc.problemdetails.enabled` (see the correction): `handleExceptionInternal` now enriches Spring's own `ProblemDetail` instead of converting it. A per-request trace id waits for [LOG-01](#log-01) |
+> | 2. `BusinessException` + `ErrorCode` enum, one handler | ✅ Done in [BUG-11](#bug-11). `BusinessErrorCodes` lost its numeric codes (they looked like HTTP statuses); the constant name is now the code. Six unused entries removed. The class keeps its name to avoid a rename across the code |
+> | 3. `MessageSource` (en/fr/ar) | ➖ Not done: the front end has no i18n yet. The stable `code` lets the client translate; server-side messages can follow when the front end gets languages |
+> | 4. Same body from the security handlers | ✅ `ProblemDetailWriter`, shared by `RestAuthenticationEntryPoint` (401) and `RestAccessDeniedHandler` (403) |
+> | 5. Rename `handler`, delete `ExceptionResponse` | ✅ The package was already `shared/error` ([ARC-02](#arc-02)). `ExceptionResponse` deleted, with the `exceptionDec` typo |
+> | 6. OpenAPI + tests for 400/401/403/404/409/500 | ✅ `ProblemDetailsOpenApi`: a `ProblemDetail` schema listing every `code`, `4XX`/`5XX` responses on every operation (springdoc didn't infer them). Tests cover every status and the full shape (`GlobalExceptionHandlerTest`, `RoleErrorsTest`, `PublicEndpointsSecurityTest`, `ApiDocsExposedTest`) |
+> | 7. Angular interceptor | ✅ `core/models/api-problem.ts` (`ApiProblem`, `isApiProblem`, `toApiProblem`, with a spec). The interceptor shows `detail` on 400 and the `errorId` on 500/503. The login page branches on `BAD_CREDENTIALS` and shows a "Login failed" toast (the interceptor shows none for 401) |
+>
+> Not done: errors raised before Spring MVC (e.g. the firewall rejecting `;`) still get Spring Boot's `/error` body. Follow-up for stage B: `login-page.html` never displays `errorMessage` (see [FE-09](#fe-09)).
 
-**Correction: done by SEC-03:** `httpStatus` is used, the security handlers use catalog codes, the `errors` map is filled, and there is an `errorId` for 5xx.
+**Correction (historical): done by SEC-03:** `httpStatus` is used, the security handlers use catalog codes, the `errors` map is filled, and there is an `errorId` for 5xx.
 
 **Still open:** `ProblemDetail` (RFC 9457), ~~the `BusinessException` hierarchy~~ (done in [BUG-11](#bug-11), `157a6d5`), stable string codes, the `exceptionDec` typo, `timestamp`, `MessageSource`, and the `handler` package rename.
 
@@ -2233,6 +2245,8 @@ Once Phase 1 and steps 1 to 4 are done, this would reasonably score **7.5 to 8 /
 ### FE-09 🔴 The frontend does not compile
 
 > **⬜ OPEN · POSTPONED to stage B** · New. It opens the front-end stage, because no front-end issue can be verified until the app compiles.
+>
+> **Also check once it compiles** (added 2026-12-23 by [ERR-01](#err-01)): `login-page.html` never displays the `errorMessage` signal, so an inline error under the form is missing (the toast works); run the new `api-problem.spec.ts`; check the login and interceptor toasts in a browser.
 
 **Where:** `features/auth/pages/login-page/login-page.ts`, `features/auth/components/login-form/login-form.ts`.
 **Problem:** `ng build` fails with 6 errors:
@@ -2482,7 +2496,7 @@ release rolls back by itself.
 | A1 | Reproducible build and configuration | [CFG-05](#cfg-05), [CFG-02](#cfg-02), [CFG-01](#cfg-01), [CFG-03](#cfg-03), [CFG-04](#cfg-04), CI for the back end from [OPS-01](#ops-01) |
 | A2 | Clean structure before moving more code | [HYG-01](#hyg-01) (back end), [ARC-02](#arc-02) |
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
-| A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, [ERR-01](#err-01) |
+| A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | [ARC-01](#arc-01), [BUG-09](#bug-09), [BUG-10](#bug-10), [PER-03](#per-03) |
 | A6 | Hardened authentication | [BUG-04](#bug-04), [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |

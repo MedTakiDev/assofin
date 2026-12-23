@@ -14,8 +14,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [PER-01](#per-01-flyway-owns-the-schema) | A3 | `f79c327` | ✅ DONE |
 | [PER-04](#per-04-transaction-boundaries) | A3 | `c4abc23` | ✅ DONE |
 | [BUG-11](#bug-11-business-failures-as-domain-exceptions) | A4 | `157a6d5` | ✅ DONE |
+| [ERR-01](#err-01-one-error-format-rfc-9457-problem-details) | A4 | `ae36534` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. Stage A4 (one error contract) has started: BUG-11 ✅ → ERR-01. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. Next is stage A5 (extensible authorization). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -993,3 +994,158 @@ noClasses().that().resideInAnyPackage("..service..", "..controller..")
 ### What's next
 
 ERR-01: one standard error format (RFC 9457 Problem Details), stable string codes, the `exceptionDec` typo, shared security handler bodies, and the Angular interceptor. It finishes stage A4.
+
+---
+
+## ERR-01: One error format, RFC 9457 Problem Details
+
+> Stage A4 of the back-end plan (section 8), the second and last error-contract step. Done in `ae36534` (2026-12-23), back end and front end in one commit. 17 files, +604 / −277 lines. Full build: 185 tests pass (181 before + 4 new), then the formatting check. The front end is type-checked with `tsc`; its tests can't run until FE-09 is fixed. **This completes stage A4.**
+
+### The problem
+
+The API returned errors in a home-made format, `ExceptionResponse`:
+
+```json
+{ "businessCode": 304, "exceptionDec": "Login and / or password is incorrect",
+  "errorMessage": "...", "validationErrors": ["..."], "errors": {"email": "..."} }
+```
+
+| Problem | Why it hurt |
+|---|---|
+| Numeric codes such as 304, 404, 409, 500 | They look like HTTP statuses but aren't (`304` meant "bad credentials", not "Not Modified"). Clients had to keep a lookup table |
+| `exceptionDec` | A typo frozen into the public API |
+| Two validation shapes | A list of messages without field names, plus a map `field → "msg1; msg2"`. A form couldn't show two errors for one field separately |
+| No time, no request path | A bug report saying "I got an error" couldn't be matched to anything |
+| Not a standard | Every client, test and tool needed to learn this one format. HTTP already has a standard for error bodies |
+| The security layer built its own bodies | The 401 and 403 handlers repeated the construction by hand, so they could drift from the rest |
+| Undocumented | The OpenAPI spec didn't describe any error response |
+| The front end didn't read it | The login page read `err.error?.message`, a field that never existed in any version |
+
+### What RFC 9457 is
+
+RFC 9457, "Problem Details for HTTP APIs" (it replaced RFC 7807), is the IETF standard for error bodies. It defines the media type `application/problem+json` and five members: `type`, `title`, `status`, `detail`, `instance`. An API may add its own members ("extensions"). Spring has native support (`ProblemDetail`), and its own built-in errors (404, 405, malformed JSON…) already use it.
+
+### The new format
+
+```json
+{
+  "type": "about:blank",
+  "title": "Entity does not exist",
+  "status": 404,
+  "detail": "Role with id 5 not found",
+  "instance": "/api/v1/roles/5",
+  "code": "ENTITY_NOT_FOUND",
+  "timestamp": "2026-12-23T21:00:00.123456Z",
+  "errorId": "…",
+  "errors": [{ "field": "email", "message": "must be a well-formed email address" }]
+}
+```
+
+| Member | Source | Rule |
+|---|---|---|
+| `type` | Always `about:blank` | The standard's default: "no extra semantics beyond the status". We use `code` for that instead of inventing URLs |
+| `title` | The catalog's description | Fixed per code: the same text for every occurrence |
+| `status` | The HTTP status | Repeated in the body, as the standard asks, for logs and proxies that lose the status line |
+| `detail` | Our code | What happened this time, written for the user. Never an exception's raw message |
+| `instance` | The request path | Which request failed |
+| `code` | The catalog constant's name | **The stable identifier.** Clients branch and translate on it, never on the text |
+| `timestamp` | The shared `Clock` (BUG-01 improvements) | When it happened, in UTC |
+| `errorId` | A random UUID, 5xx only | The same id is in the server log, so support can find the stack trace |
+| `errors` | Validation only | One `{field, message}` per failure; `field` is absent for a rule on the whole object. The rejected value is never included |
+
+### The commit, explained point by point
+
+#### 1. "Every error response is application/problem+json" (`ProblemDetails`)
+
+`shared/error/ProblemDetails` is the only place that builds a problem. It has four entry points: `create(code, detail, path)`, `create(status, code, detail, path)` (a framework 4xx keeps its own status, such as 413), `serverError(...)` (adds `errorId`), and `validation(errors, path)`. It sets `type` explicitly to `about:blank`, because in this Spring version an unset type is `null`, and the hand-written 401/403 bodies would otherwise lack it. The class's Javadoc shows the full format, so it's documented where it's built.
+
+#### 2. "BusinessErrorCodes: numeric codes removed; the constant name is the code"
+
+- `ENTITY_NOT_FOUND` was `(404, NOT_FOUND, "…")`; it's now `(NOT_FOUND, "…")`, and its `code` is simply `"ENTITY_NOT_FOUND"`.
+- **Why the name.** It's already unique, readable in logs, and checked by the compiler. A separate string field could drift from the name.
+- **"Never rename a constant"** is now the rule written in the class, because the name is part of the API.
+- **Six unused entries removed**: `NO_CODE`, `BAD_REQUEST_BUS`, `INCORRECT_CURRENT_PASSWORD`, `NEW_PASSWORD_DOES_NOT_MATCH`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`. Nothing threw them (a locked account answers `BAD_CREDENTIALS` on purpose, to prevent account enumeration), and a catalog should list what the API can really return. Removing them now costs nothing, because no client has used the codes yet.
+- **The name `BusinessErrorCodes` stays.** The prompt calls it `ErrorCode`; renaming would touch every handler and test for no behaviour change.
+
+#### 3. "FieldViolation makes validation errors a list of {field, message}"
+
+```java
+@JsonInclude(NON_NULL)
+public record FieldViolation(@Nullable String field, String message) {}
+```
+
+A list of objects is what form libraries expect: each field error is separate, so two rules failing on `password` give two entries instead of `"msg1; msg2"`. The old duplicated `validationErrors` list is gone. Class-level rules ("passwords must match") have no `field`.
+
+#### 4. "GlobalExceptionHandler returns ProblemDetail everywhere and enriches Spring's own ProblemDetail"
+
+- Every `@ExceptionHandler` now returns `ResponseEntity<ProblemDetail>` and receives the request, to fill `instance`.
+- **Framework errors.** `ResponseEntityExceptionHandler` (the parent class) already builds a `ProblemDetail` for Spring's own exceptions. The old `handleExceptionInternal` threw that away and rebuilt an `ExceptionResponse`. The issue's correction said to stop converting, so it now keeps Spring's status and its client-safe `detail` (e.g. "Method 'PUT' is not supported"), and adds `code`, `timestamp` and `instance`.
+- **What didn't change:** 5xx details are still replaced by "An unexpected error occurred" plus an `errorId`; exception messages from libraries never reach the client; a locked or disabled account still gets exactly the same body as a wrong password (the test compares the bodies, ignoring only `timestamp` and `instance`).
+- **Why not `spring.mvc.problemdetails.enabled=true`.** That property registers Spring's own handler. Ours already extends the same parent, so both would compete. The correction said so.
+
+#### 5. "The security entry point and access-denied handler share ProblemDetailWriter"
+
+The 401 (`RestAuthenticationEntryPoint`) and 403 (`RestAccessDeniedHandler`) run in the security filter chain, **before** Spring MVC, so `GlobalExceptionHandler` can't answer for them. Each used to build its body by hand. Now both call `ProblemDetailWriter.write(request, response, code, detail)`, which uses the same `ProblemDetails` builder and writes the result with the `problem+json` content type. The 401 handler still clears the JWT cookie first.
+
+The writer serializes through `ProblemDetails.toMap(...)`, a flat map, because Spring MVC's special `ProblemDetail` converter isn't involved at that stage.
+
+#### 6. "OpenAPI: ProblemDetail schema listing every code, 4XX/5XX responses on every operation"
+
+A generated OpenAPI document showed springdoc doesn't infer error responses from `@RestControllerAdvice` here: no `ProblemDetail` schema, and only the success response on each operation. `shared/error/ProblemDetailsOpenApi` is an `OpenApiCustomizer` that:
+- adds a `ProblemDetail` schema, whose `code` property is an **enum generated from `BusinessErrorCodes`**, so the documentation can't miss a code;
+- adds a `FieldViolation` schema;
+- adds `4XX` and `5XX` responses, with that schema as `application/problem+json`, to every operation. OpenAPI 3 allows these status ranges. They're accurate for every endpoint, whereas listing 404 or 409 everywhere wouldn't be.
+
+It only affects the documentation, which stays off outside dev (SEC-05).
+
+#### 7. "ExceptionResponse deleted, and the exceptionDec typo with it"
+
+Nothing uses it any more. The prompt also asked to rename the `handler` package; ARC-02 had already moved it to `shared/error`.
+
+#### 8. The front end
+
+| File | Change |
+|---|---|
+| `core/models/api-problem.ts` (new) | `ApiProblem` (the TypeScript shape of the format), `isApiProblem` (a type guard), `toApiProblem` (accepts an `HttpErrorResponse` or an already unwrapped body, returns `null` for network errors) |
+| `core/models/api-problem.spec.ts` (new) | Recognizes a problem and rejects the old format; reads from both inputs; `null` for a network error |
+| `error-interceptor.ts` | 400 shows the server's `detail`; 500/503 show "Reference: `errorId`" so users can quote it |
+| `login-page.ts` | Branches on `code === 'BAD_CREDENTIALS'` and shows a "Login failed" toast. The interceptor deliberately shows nothing on 401 (every expired session is a 401), so the page notifies that one case itself, and the user never gets two toasts for the same failure |
+
+**About the login notification.** The first version of this change removed the old `this.notificationService.show(err.message)`, because it was broken: `show()` expects toast options, not a string, and `err` (the body rethrown by `ApiService`) has no `message`. The review spotted that `login-page.html` never displays the `errorMessage` signal either, so removing the toast left a failed login with **no feedback**. The toast was restored with a correct call. Displaying `errorMessage` inline is added to FE-09's checklist.
+
+**Verification.** The front end doesn't compile (FE-09: template errors in the login components), so `ng test` and `ng build` can't run. The TypeScript itself was checked with `tsc -p tsconfig.app.json` and `tsc -p tsconfig.spec.json`, both clean, because the FE-09 errors come only from Angular's template compiler.
+
+#### 9. The tests
+
+| Test | What it proves |
+|---|---|
+| `everyErrorIsAProblemDetailWithCodeTimestampAndInstance` | The full shape for a business error: `problem+json` content type, all members, an ISO timestamp, no `errorId`/`errors`, and none of the old fields |
+| `frameworkErrorsUseTheSameFormat` | A Spring 405 gets `code`, `instance` and `timestamp` too |
+| `validationErrorsAreAListOfFieldAndMessage` | Two invalid fields give exactly two `{field, message}` entries |
+| `theErrorFormatIsDocumented` (`ApiDocsExposedTest`) | The OpenAPI document has `ProblemDetail` with the codes, `FieldViolation`, and `4XX`/`5XX` responses on `POST /roles` |
+| 401 and 403 tests (changed) | The security handlers' bodies have the same content type, `status`, `title`, `instance` and `timestamp` |
+| ~30 existing assertions | Moved from `businessCode`/`errorMessage` to `code`/`detail`, so 400, 401, 403, 404, 405, 409, 415, 500 and 503 are all checked in the new format |
+
+### Decisions
+
+- **No server-side translation (prompt step 3).** The front end has no i18n library or language files yet, so there's nothing to "match". With a stable `code`, the client can translate (`ENTITY_NOT_FOUND` → its own text in French or Arabic), which works without the server knowing the user's language. `MessageSource` can be added later for `detail` if needed.
+- **`errorId` on 5xx only, no `traceId` yet.** A request id on every response, also in every log line, is LOG-01's job. When it lands, `errorId` becomes that id.
+- **`type` stays `about:blank`.** Per-error type URLs would need pages to point to; `code` already identifies the error.
+- **Errors raised before Spring MVC** (for example the firewall rejecting `;` in a URL) still get Spring Boot's `/error` body. They're rare, contain no internals, and changing them means replacing Boot's error controller. Left for later.
+- **One commit for both sides**, as the issue's correction recommended: the front end wasn't reading the old format, so nothing breaks in between.
+
+### What you can do now
+
+- In dev, open Swagger UI: every operation shows the `4XX`/`5XX` responses and the `ProblemDetail` schema with all codes.
+- When the front end compiles (FE-09), run `ng test` to execute `api-problem.spec.ts`, and try a wrong password: one "Login failed" toast.
+
+### Stage A4 in summary
+
+| Step | Commit | What it gave the boilerplate |
+|---|---|---|
+| BUG-11 | `157a6d5` | Business failures as domain exceptions, statuses from the catalog, no generic exceptions in services |
+| ERR-01 | `ae36534` | One standard error format everywhere, stable codes, documented in OpenAPI, read by the front end |
+
+### What's next
+
+Stage A5, extensible authorization: ARC-01 (self-registering permissions), BUG-09, BUG-10, PER-03.
