@@ -42,6 +42,10 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+        # Safety net against N+1 (PER-03): a lazy collection or proxy touched in a loop is loaded for up
+        # to 50 owners in one query (where ... in (...)), not one query per owner. Hot paths still use
+        # an explicit fetch (entity graph), as the role list does.
+        default_batch_fetch_size: 50
 
   mail:
     host: ${MAIL_HOST}

@@ -19,9 +19,12 @@ import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
 import com.association.assofin.shared.web.PageResponse;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -58,7 +61,16 @@ public class RoleService {
             sort = sort.and(Sort.by("id")); // tie-breaker: a stable order, so no row moves between pages
         }
         Pageable pageable = PageRequest.of(request.page(), request.size(), sort);
-        return PageResponse.from(roleRepository.findAll(pageable), roleMapper::toDto); // mapper runs inside the tx
+
+        // PER-03: two queries whatever the page size (three when a total count is needed), instead of
+        // one per role and one per grant. 1) the page of ids, in order; 2) those roles, fully loaded.
+        Page<Long> ids = roleRepository.findPageOfIds(pageable);
+        Map<Long, Role> loaded = ids.isEmpty() // a page past the end: no second query
+                ? Map.of()
+                : roleRepository.findAllWithPermissionsByIdIn(ids.getContent()).stream()
+                        .collect(Collectors.toMap(Role::getId, Function.identity()));
+        // `in (...)` returns rows in any order: put them back in the page's order.
+        return PageResponse.from(ids.map(loaded::get), roleMapper::toDto);
     }
 
     @Transactional
