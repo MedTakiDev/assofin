@@ -309,7 +309,7 @@ class GlobalExceptionHandlerTest {
     @Test
     @WithMockUser // authenticated, but without role:read
     void missingPermissionReturns403FromAccessDeniedHandler() throws Exception {
-        mockMvc.perform(get("/roles").param("page", "0").param("size", "20"))
+        mockMvc.perform(get("/roles"))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(403))
@@ -320,7 +320,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void anonymousUserReturns401FromEntryPoint() throws Exception {
-        mockMvc.perform(get("/roles").param("page", "0").param("size", "20"))
+        mockMvc.perform(get("/roles"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(401))

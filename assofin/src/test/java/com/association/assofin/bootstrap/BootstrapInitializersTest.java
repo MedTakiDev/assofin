@@ -144,8 +144,7 @@ class BootstrapInitializersTest {
 
         assertThat(token).isNotNull();
 
-        mockMvc.perform(get("/roles").param("page", "0").param("size", "20").cookie(token))
-                .andExpect(status().isOk());
+        mockMvc.perform(get("/roles").cookie(token)).andExpect(status().isOk());
     }
 
     @Test

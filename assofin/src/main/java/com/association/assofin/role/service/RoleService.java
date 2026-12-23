@@ -5,13 +5,13 @@ import com.association.assofin.permission.service.PermissionService;
 import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
 import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.dto.request.UpdateRoleRequestDTO;
-import com.association.assofin.role.dto.response.RolePageResponseDTO;
 import com.association.assofin.role.dto.response.RoleResponseDTO;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.mapper.RoleMapper;
 import com.association.assofin.role.repository.RoleRepository;
 import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
+import com.association.assofin.shared.web.PageResponse;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -44,9 +44,14 @@ public class RoleService {
     }
 
     @Transactional(readOnly = true)
-    public RolePageResponseDTO findRolesPage(RolePageRequestDTO request) {
-        Pageable pageable = PageRequest.of(request.page(), request.size(), Sort.by("id"));
-        return roleMapper.toPageDto(roleRepository.findAll(pageable)); // mapper runs inside the tx
+    public PageResponse<RoleResponseDTO> findRolesPage(RolePageRequestDTO request) {
+        Sort.Direction direction = Sort.Direction.fromString(request.direction());
+        Sort sort = Sort.by(direction, request.sort());
+        if (!"id".equals(request.sort())) {
+            sort = sort.and(Sort.by("id")); // tie-breaker: a stable order, so no row moves between pages
+        }
+        Pageable pageable = PageRequest.of(request.page(), request.size(), sort);
+        return PageResponse.from(roleRepository.findAll(pageable), roleMapper::toDto); // mapper runs inside the tx
     }
 
     @Transactional

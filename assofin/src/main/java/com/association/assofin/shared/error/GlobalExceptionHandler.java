@@ -201,7 +201,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         List<FieldViolation> errors = new ArrayList<>();
         ex.getBindingResult()
                 .getFieldErrors()
-                .forEach(error -> errors.add(violation(error.getField(), error.getDefaultMessage())));
+                .forEach(error -> errors.add(violation(
+                        error.getField(),
+                        // A conversion failure (page=abc) has Spring's message, which names Java types.
+                        error.isBindingFailure() ? "invalid value" : error.getDefaultMessage())));
         // Class-level constraints (e.g. "passwords must match") have no field.
         ex.getBindingResult()
                 .getGlobalErrors()

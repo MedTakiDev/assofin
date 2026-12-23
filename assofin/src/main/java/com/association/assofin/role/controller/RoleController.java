@@ -3,15 +3,15 @@ package com.association.assofin.role.controller;
 import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
 import com.association.assofin.role.dto.request.RolePageRequestDTO;
 import com.association.assofin.role.dto.request.UpdateRoleRequestDTO;
-import com.association.assofin.role.dto.response.RolePageResponseDTO;
 import com.association.assofin.role.dto.response.RoleResponseDTO;
 import com.association.assofin.role.permissions.RolePermissions;
 import com.association.assofin.role.service.RoleService;
 import com.association.assofin.shared.security.permission.RequiresPermission;
+import com.association.assofin.shared.web.PageResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,7 +25,7 @@ public class RoleController {
 
     @GetMapping
     @RequiresPermission(RolePermissions.Names.READ)
-    public ResponseEntity<RolePageResponseDTO> getRoles(@Valid @NotNull RolePageRequestDTO request) {
+    public ResponseEntity<PageResponse<RoleResponseDTO>> getRoles(@ParameterObject @Valid RolePageRequestDTO request) {
         return ResponseEntity.ok(roleService.findRolesPage(request));
     }
 

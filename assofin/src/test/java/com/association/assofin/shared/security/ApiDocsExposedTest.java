@@ -1,5 +1,6 @@
 package com.association.assofin.shared.security;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,7 +44,12 @@ class ApiDocsExposedTest {
                 .andExpect(jsonPath("$.components.schemas.FieldViolation").exists())
                 .andExpect(jsonPath("$.paths['/roles'].post.responses['4XX'].content['application/problem+json']")
                         .exists())
-                .andExpect(jsonPath("$.paths['/roles'].post.responses['5XX']").exists());
+                .andExpect(jsonPath("$.paths['/roles'].post.responses['5XX']").exists())
+                // BUG-09: the paging parameters are separate, optional query parameters
+                .andExpect(jsonPath("$.paths['/roles'].get.parameters[*].name")
+                        .value(containsInAnyOrder("page", "size", "sort", "direction")))
+                .andExpect(jsonPath("$.paths['/roles'].get.parameters[?(@.required == true)]")
+                        .isEmpty());
     }
 
     @ParameterizedTest

@@ -77,16 +77,14 @@ class AuthCookieFlowTest {
     void theLoginCookieAuthenticatesTheNextRequest() throws Exception {
         Cookie cookie = login().getCookie(authCookieProperties.name());
 
-        mockMvc.perform(get("/roles").param("page", "0").param("size", "20").cookie(cookie))
-                .andExpect(status().isOk());
+        mockMvc.perform(get("/roles").cookie(cookie)).andExpect(status().isOk());
     }
 
     @Test
     void aValidJwtUnderTheFormerCookieNameIsIgnored() throws Exception {
         String jwt = login().getCookie(authCookieProperties.name()).getValue();
 
-        mockMvc.perform(get("/roles").param("page", "0").param("size", "20").cookie(new Cookie("token", jwt)))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/roles").cookie(new Cookie("token", jwt))).andExpect(status().isUnauthorized());
     }
 
     // ---------------------------------------------------------------------------------
@@ -105,10 +103,8 @@ class AuthCookieFlowTest {
 
     @Test
     void entryPointClearsTheCookieWhenTheJwtIsInvalid() throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(get("/roles")
-                        .param("page", "0")
-                        .param("size", "20")
-                        .cookie(new Cookie(authCookieProperties.name(), "not-a-valid-jwt")))
+        MockHttpServletResponse response = mockMvc.perform(
+                        get("/roles").cookie(new Cookie(authCookieProperties.name(), "not-a-valid-jwt")))
                 .andExpect(status().isUnauthorized())
                 .andReturn()
                 .getResponse();
