@@ -19,8 +19,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [BUG-09](#bug-09-get-roles-works-without-parameters) | A5 | `065ac4d` | ✅ DONE |
 | [BUG-10](#bug-10-role-management-patch-delete-and-protected-system-roles) | A5 | `4b16225` | ✅ DONE |
 | [PER-03](#per-03-constant-query-count-for-get-roles) | A5 | `10a1468` | ✅ DONE |
+| [BUG-04](#bug-04-a-security-principal-separate-from-the-jpa-entity) | A6 | `f62446b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Next is stage A6 (hardened authentication). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 → SEC-09 → AUTH-01 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1485,7 +1486,7 @@ When code touches a lazy association that wasn't fetched, Hibernate now loads it
 #### 3. "JWT filter unchanged on purpose"
 
 The issue offered two ways to skip the per-request user load: trust the authorities in the token, or cache the user. The correction said to keep the load, and it's kept:
-- It's what makes **disabling a user, or changing a role's permissions, take effect on the next request**. With trusted tokens, a removed permission stays usable until the token expires; a cache needs reliable invalidation on every change.
+- It's what makes **disabling a user, or changing a role's permissions, take effect on the next request**. (Correction, found in BUG-04: for disabling, this became true only with `f62446b`; until then the filter didn't check the account status.) With trusted tokens, a removed permission stays usable until the token expires; a cache needs reliable invalidation on every change.
 - It's **one query**: `UserRepository.findByEmail` already has an entity graph for role, grants and permissions (done earlier for `User.getAuthorities()`). The new test proves it.
 - A cache can come later, if a measurement ever shows this query matters.
 
@@ -1530,3 +1531,90 @@ Hibernate statistics (`hibernate.generate_statistics`) are switched on **for thi
 ### What's next
 
 Stage A6, hardened authentication: BUG-04, BUG-05, SEC-09, AUTH-01 (back end), SEC-06, SEC-08.
+
+---
+
+## BUG-04: A security principal separate from the JPA entity
+
+> Stage A6 of the back-end plan (section 8), the first step. The root cause was fixed earlier in `a5c3b50`; the rest is `f62446b` (2026-12-24), back end only. 15 files, +412 / −107 lines. Full build: 252 tests pass (244 before + 8 new), then the formatting check.
+
+### The problem
+
+The security **principal** is the object Spring Security keeps in the `SecurityContext` for the request: "who is calling, with which authorities". Here it was the JPA entity `User` itself (`User implements UserDetails`).
+
+| Problem | Why it hurt |
+|---|---|
+| The entity was the principal | `User.getAuthorities()` walks `role → rolePermissions → permission`, all lazy. It's called by the login check and by the JWT filter, **outside any transaction**: a `LazyInitializationException` waiting to happen. `a5c3b50` fixed the symptom with an entity graph, but any new lazy field read from the principal would break again. And a managed entity was sitting in the security layer |
+| `catch (Exception ex)` in the JWT filter | **Every** failure became "anonymous": a database outage cleared the cookie, answered 401 ("log in again") and logged nothing. The real problem was invisible |
+| Disabled or locked users kept access | Found while reading the filter: it checked only the token's email and expiry. A user disabled by an administrator kept working until their token expired |
+| `open-in-view` not set | Spring Boot then keeps a Hibernate session open for the whole request (and warns about it at startup). Lazy loading "works" from controllers and during JSON serialization, hiding N+1 and lazy-loading bugs until they reach a filter or a background job |
+| The filter ran on login and logout | Useless work, and an expired cookie was processed on the login request itself |
+
+### The commit, explained point by point
+
+#### 1. "AuthenticatedUser, an immutable UserDetails record, is the security principal"
+
+```java
+public record AuthenticatedUser(Long id, String email, String firstname, String lastname,
+        String passwordHash, boolean enabled, boolean accountLocked,
+        Set<GrantedAuthority> authorities) implements UserDetails { ... }
+```
+
+- **A snapshot, not an entity.** Plain values, no Hibernate proxy, nothing lazy. It can be read anywhere, in any thread, after any transaction.
+- **Immutable.** A record; the compact constructor copies the authorities with `Set.copyOf`, so the set can't be changed afterwards.
+- **In `shared/security`**, next to the filter that uses it. The `user` feature depends on `shared`, never the other way round (ArchUnit rule from ARC-02).
+- **`toString()` leaves out the password hash.** A principal ends up in logs, debugger views and error reports; a hash there is a gift to an attacker.
+- `displayName()` gives "Jane Doe" (or the email) for the token's `fullname` claim, used by `AuthenticationService`.
+
+#### 2. "UserDetailsServiceImpl builds it from the entity inside a read-only transaction"
+
+`loadUserByUsername` is now `@Transactional(readOnly = true)`: it loads the user (with role and permissions, the entity graph from `a5c3b50`), maps it to an `AuthenticatedUser`, and the entity stays inside. The authority mapping (`ROLE_<role>` plus one authority per permission) moved here from `User.getAuthorities()`. The return type is `AuthenticatedUser` (allowed: a method may return a subtype of what it overrides), so callers that need it don't have to cast.
+
+`User` no longer implements `UserDetails`: `getAuthorities`, `getUsername`, `isAccountNonLocked`… are gone. Lombok's getters (`getEmail`, `isEnabled`, `isAccountLocked`, `getPassword`) remain.
+
+#### 3. "JwtAuthenticationFilter catches only token errors and an unknown user"
+
+| Failure | Before | Now |
+|---|---|---|
+| Expired, tampered, malformed token | anonymous | anonymous, DEBUG log (`JwtException`, `IllegalArgumentException`) |
+| Valid token, user deleted | anonymous | anonymous, DEBUG log (`UsernameNotFoundException`) |
+| Valid token, user **disabled or locked** | **authenticated** | anonymous, DEBUG log |
+| Database down | anonymous, cookie cleared, 401, **no log** | propagates: the container logs it and answers 5xx |
+
+"Anonymous" means the request continues without a user; if the endpoint needs one, `RestAuthenticationEntryPoint` answers 401 (and clears the cookie, as before). DEBUG, not WARN: expired tokens are normal and would flood the log.
+
+The account-status check is two lines (`isEnabled()`, `isAccountNonLocked()`), done on the freshly loaded principal. Together with the per-request load kept in PER-03, an administrator's "disable" now really takes effect at the next request.
+
+#### 4. "Public endpoints skip the filter"
+
+`shouldNotFilter` (from `OncePerRequestFilter`) returns true for login and logout. The list moved to `shared/security/PublicEndpoints`, used by both `SecurityConfig` (`permitAll`) and the filter, so they can't disagree. The path is compared without the context path (`/api/v1`).
+
+#### 5. "spring.jpa.open-in-view=false"
+
+Each lazy association must now be loaded inside the service's transaction. A mistake fails loudly with a `LazyInitializationException` in development, instead of silently running queries from the controller or from Jackson. The full build ran with it: no such exception anywhere, and Spring Boot's startup warning is gone.
+
+The one known casualty is `GET /users/me`, whose DTO still contains the `Role` entity (BUG-05, next). It had no test.
+
+#### 6. The tests
+
+| Test | What it proves |
+|---|---|
+| `JwtAuthenticationFilterTest.theTokenAuthenticatesTheMember` | A member with their own role (`role:read`) and a real token reads `/roles` |
+| `…thePrincipalIsAnImmutableSnapshotWithoutThePasswordInItsText` | `loadUserByUsername` returns an `AuthenticatedUser`, its authorities are unmodifiable, its text has no hash |
+| `…aDisabled… / aLocked… / aDeletedMemberIsRefusedAtTheNextRequest` | With the same valid token, a change in the database gives 401 at the next request |
+| `JwtFilterFailureTest.aDatabaseOutageIsNotDisguisedAsA401` | The user lookup (mocked) fails like a database outage: the exception comes out of the filter instead of a 401 |
+| `JwtFilterFailureTest.publicEndpointsSkipTheFilter` | Logout with a token never calls the user lookup |
+| `ArchitectureTest.entitiesAreNotSecurityPrincipals` | No class in an `entity` package implements `UserDetails` |
+| `BootstrapInitializersTest`, `UserTest` (changed) | The admin's authorities are checked on the principal (`ROLE_ADMIN`, never `ROLE_ROLE_ADMIN`); the entity tests use `isAccountLocked` |
+
+The test members get a role of their own, not ADMIN: a first run failed because `BootstrapInitializersTest` checks that there is exactly one admin.
+
+### Decisions
+
+- **`/users/me` in BUG-05, not here.** The correction said to do the principal and the DTO "together"; they are two consecutive commits, so each stays reviewable on its own.
+- **No `eraseCredentials`.** A record is immutable, so it can't implement `CredentialsContainer`. The hash lives only for the request, is never serialized, and is left out of `toString`.
+- **A database outage is a 5xx from the container**, not a Problem Details body: it's an infrastructure failure, logged with its stack trace. Shaping it would mean catching it again, which is what this issue removes.
+
+### What's next
+
+BUG-05: `/users/me` returns the JPA `Role` entity. Replace it with a role summary (name and permissions), add a mapper, test the exact JSON, and align the Angular DTO.
