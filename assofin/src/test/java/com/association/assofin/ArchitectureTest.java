@@ -110,6 +110,15 @@ class ArchitectureTest {
             .resideInAnyPackage(BASE + ".role..", BASE + ".user..", BASE + ".auth..")
             .because("each feature registers its own permissions with a PermissionProvider bean");
 
+    /** BUG-04: the principal is AuthenticatedUser; a JPA entity must never be stored in the SecurityContext. */
+    @ArchTest
+    static final ArchRule entitiesAreNotSecurityPrincipals = noClasses()
+            .that()
+            .resideInAPackage("..entity..")
+            .should()
+            .implement("org.springframework.security.core.userdetails.UserDetails")
+            .because("the entity would leave the persistence layer with lazy associations (BUG-04)");
+
     // ---- Libraries ------------------------------------------------------------------------------
 
     /** From BUG-08: a Lettuce {@code @Param} was once imported into a JPA repository by mistake. */

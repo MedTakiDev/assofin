@@ -2,8 +2,8 @@ package com.association.assofin.auth.service;
 
 import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
 import com.association.assofin.auth.dto.response.AuthenticationResponseDTO;
+import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.jwt.JwtService;
-import com.association.assofin.user.entity.User;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -21,11 +21,11 @@ public class AuthenticationService {
         var auth = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(
                 authenticationRequest.email(), authenticationRequest.password()));
         // Explicit check instead of `assert`, which the JVM skips unless started with -ea.
-        if (!(auth.getPrincipal() instanceof User user)) {
+        if (!(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             throw new IllegalStateException("Authentication returned an unexpected principal type");
         }
         Map<String, Object> claims = new HashMap<>();
-        claims.put("fullname", user.getFirstname() + " " + user.getLastname());
+        claims.put("fullname", user.displayName());
         var jwtToken = jwtService.generateToken(claims, user);
         return AuthenticationResponseDTO.builder().token(jwtToken).build();
     }

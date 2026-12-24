@@ -29,7 +29,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     /** Exact paths, never wildcards, so a future endpoint cannot become public by accident. */
-    private static final String[] PUBLIC_ENDPOINTS = {"/auth/login", "/auth/logout"};
+    private static final String[] PUBLIC_ENDPOINTS = PublicEndpoints.PATHS;
 
     /** Public only when {@link ApiDocsProperties#exposeApiDocs()} is true. */
     private static final String[] API_DOCS_ENDPOINTS = {

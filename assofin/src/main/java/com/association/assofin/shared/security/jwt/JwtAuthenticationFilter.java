@@ -1,6 +1,8 @@
 package com.association.assofin.shared.security.jwt;
 
+import com.association.assofin.shared.security.PublicEndpoints;
 import com.association.assofin.shared.security.cookie.AuthCookieService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,14 +10,28 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Authenticates a request from the JWT in the HttpOnly cookie.
+ *
+ * <p>The user is loaded on every request (one query, PER-03), so a user who is disabled, locked or
+ * deleted loses access at the next request even with a token that hasn't expired.
+ *
+ * <p>Only a <b>bad token</b> or an <b>unknown user</b> leaves the request anonymous (then 401 from
+ * RestAuthenticationEntryPoint if the endpoint needs a login). Anything else, a database outage for
+ * instance, is not caught: it must surface as a 5xx and be logged, not look like "please log in
+ * again" (BUG-04).
+ */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -24,62 +40,51 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserDetailsService userDetailsService;
     private final AuthCookieService authCookieService;
 
+    /** Login and logout never need the caller's identity. */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return PublicEndpoints.matches(request);
+    }
+
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain)
             throws ServletException, IOException {
-        // ================================================================
-        // 1. Extract JWT from HttpOnly cookie
-        // ================================================================
+
         String jwt = authCookieService.extractAccessToken(request);
-        // ================================================================
-        // 2. No token
-        // ================================================================
-        if (jwt == null || jwt.isBlank()) {
-            filterChain.doFilter(request, response);
-            return;
+        if (jwt != null && !jwt.isBlank() && SecurityContextHolder.getContext().getAuthentication() == null) {
+            authenticate(jwt, request);
         }
-        // ================================================================
-        // 3. Process JWT
-        // ================================================================
+        filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(String jwt, HttpServletRequest request) {
         try {
-            String userEmail = jwtService.extractUsername(jwt);
-            if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
-                if (jwtService.isTokenValid(jwt, userDetails)) {
-
-                    UsernamePasswordAuthenticationToken authToken =
-                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                }
+            String email = jwtService.extractUsername(jwt); // verifies the signature and the expiry
+            if (email == null) {
+                return;
             }
-
-        } catch (Exception ex) {
-            /*
-             * JWT is invalid, expired, malformed, etc.
-             *
-             * Important:
-             *
-             * DO NOT throw the exception here.
-             *
-             * DO NOT authenticate the user.
-             *
-             * Continue the filter chain.
-             *
-             * If the requested endpoint requires authentication,
-             * Spring Security will invoke AuthenticationEntryPoint
-             * and return 401.
-             */
+            UserDetails user = userDetailsService.loadUserByUsername(email);
+            if (!user.isEnabled() || !user.isAccountNonLocked()) {
+                log.debug("JWT refused: account disabled or locked");
+                return;
+            }
+            if (!jwtService.isTokenValid(jwt, user)) {
+                return;
+            }
+            var authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+        } catch (JwtException | IllegalArgumentException ex) {
+            // Expired, tampered with, malformed, or signed with another key: an ordinary anonymous request.
+            log.debug("JWT refused: {}", ex.getClass().getSimpleName());
+            SecurityContextHolder.clearContext();
+        } catch (UsernameNotFoundException ex) {
+            // A valid token for a user who no longer exists.
+            log.debug("JWT refused: user no longer exists");
             SecurityContextHolder.clearContext();
         }
-        // ================================================================
-        // 4. Continue filter chain
-        // ================================================================
-        filterChain.doFilter(request, response);
     }
 }

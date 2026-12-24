@@ -3,20 +3,18 @@ package com.association.assofin.user.entity;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.shared.persistence.AuditableEntity;
 import jakarta.persistence.*;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.UserDetails;
 
+/**
+ * A member account. Not the security principal: {@code UserDetailsServiceImpl} turns it into an
+ * {@code AuthenticatedUser} inside a transaction, so this entity never leaves the persistence layer
+ * (BUG-04).
+ */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 @Entity
@@ -24,7 +22,7 @@ import org.springframework.security.core.userdetails.UserDetails;
         name = "users",
         uniqueConstraints = @UniqueConstraint(name = "uk_users_email", columnNames = "email"),
         indexes = @Index(name = "idx_users_role_id", columnList = "role_id"))
-public class User extends AuditableEntity implements UserDetails {
+public class User extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "users_seq")
@@ -74,44 +72,6 @@ public class User extends AuditableEntity implements UserDetails {
      */
     public static String normalizeEmail(String email) {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
-    }
-
-    @Override
-    public Collection<? extends GrantedAuthority> getAuthorities() {
-        List<GrantedAuthority> authorities = new ArrayList<>();
-        // The role, prefixed with ROLE_ once, so hasRole("ADMIN") works
-        authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
-        // One authority per permission, for hasAuthority("role:read") and the like
-        authorities.addAll(role.getRolePermissions().stream()
-                .map(rolePermission -> new SimpleGrantedAuthority(
-                        rolePermission.getPermission().getName()))
-                .toList());
-        return authorities;
-    }
-
-    @Override
-    public @Nullable String getPassword() {
-        return password;
-    }
-
-    @Override
-    public String getUsername() {
-        return email;
-    }
-
-    @Override
-    public boolean isAccountNonExpired() {
-        return true;
-    }
-
-    @Override
-    public boolean isAccountNonLocked() {
-        return !accountLocked;
-    }
-
-    @Override
-    public boolean isEnabled() {
-        return enabled;
     }
 
     /** Identity-based, like {@code Role}: the email can change, so it isn't a stable key. */

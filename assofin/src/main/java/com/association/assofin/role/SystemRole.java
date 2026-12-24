@@ -5,7 +5,7 @@ package com.association.assofin.role;
  * {@code RoleInitializer}.
  * <p>
  * The enum name is stored as-is in {@code role.name} ({@code ADMIN}, {@code USER}), <b>without</b>
- * the {@code ROLE_} prefix. {@code User.getAuthorities()} adds the prefix exactly once, so Spring
+ * the {@code ROLE_} prefix. {@code UserDetailsServiceImpl} adds the prefix exactly once, so Spring
  * Security sees {@code ROLE_ADMIN} and {@code hasRole("ADMIN")} works (fixes BUG-03).
  */
 public enum SystemRole {

@@ -17,7 +17,6 @@ class UserTest {
                 .build();
 
         assertThat(user.getEmail()).isEqualTo("john.doe@example.org");
-        assertThat(user.getUsername()).as("the login identifier").isEqualTo("john.doe@example.org");
     }
 
     @Test
@@ -30,7 +29,7 @@ class UserTest {
     void aNewAccountIsNeverLocked() {
         User user =
                 User.builder().email("a@b.org").password("hash").role(role()).build();
-        assertThat(user.isAccountNonLocked()).isTrue();
+        assertThat(user.isAccountLocked()).isFalse();
     }
 
     private static Role role() {

@@ -8,9 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
-     * Loads the user together with its role and the role's permissions in one query.
-     * {@code User.getAuthorities()} reads all three, and it is called outside any transaction
-     * (by the login authentication provider and by the JWT filter), so they must not be lazy here.
+     * Loads the user together with its role and the role's permissions in one query: the principal
+     * ({@code AuthenticatedUser}) needs all three, for the login check and on every request (JWT filter).
      */
     @EntityGraph(attributePaths = {"role", "role.rolePermissions", "role.rolePermissions.permission"})
     Optional<User> findByEmail(String email);

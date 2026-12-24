@@ -26,6 +26,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,6 +56,9 @@ class BootstrapInitializersTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private UserDetailsService userDetailsService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -97,14 +101,15 @@ class BootstrapInitializersTest {
         User admin = userRepository.findByEmail(ADMIN_EMAIL).orElseThrow();
 
         assertThat(admin.isEnabled()).isTrue();
-        assertThat(admin.isAccountNonLocked()).isTrue();
+        assertThat(admin.isAccountLocked()).isFalse();
         assertThat(admin.getPassword()).isNotEqualTo(ADMIN_PASSWORD).startsWith("{bcrypt}$2");
         assertThat(passwordEncoder.matches(ADMIN_PASSWORD, admin.getPassword())).isTrue();
         assertThat(admin.getCreatedAt()).as("JPA auditing fills createdAt").isNotNull();
         assertThat(admin.getCreatedBy())
                 .as("seeded at startup, nobody signed in")
                 .isEqualTo("system");
-        assertThat(admin.getAuthorities())
+        // The principal built from the entity (BUG-04): the role once prefixed, plus every permission
+        assertThat(userDetailsService.loadUserByUsername(ADMIN_EMAIL).getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .contains("ROLE_ADMIN", "user:create", "role:read")
                 .doesNotContain("ROLE_ROLE_ADMIN");

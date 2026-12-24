@@ -32,6 +32,10 @@ spring:
   # checks at startup that the entities match the tables, and stops the application if they don't.
   # Never change a migration that has run anywhere: add a new V<n>__description.sql instead.
   jpa:
+    # BUG-04: no session kept open for the whole request. Every lazy association must be loaded in
+    # the service's transaction; a mistake fails loudly (LazyInitializationException) instead of
+    # running hidden queries from the controller or during JSON serialization.
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     properties:
