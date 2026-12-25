@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 30 done · 7 partial · 18 open · 2 obsolete · 1 deferred (updated 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 31 done · 7 partial · 17 open · 2 obsolete · 1 deferred (updated 2026-12-25: BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -50,7 +50,7 @@
 | [BUG-02](#bug-02) | ✅ DONE | `RoleInitializer` + `AdminUserInitializer`, tested. |
 | [BUG-03](#bug-03) | ✅ DONE | Fixed for system roles (`641e42a`), proven by a test. The validation gap moved to BUG-10 is closed (`4b16225`). |
 | [BUG-04](#bug-04) | ✅ DONE | `a5c3b50` (root cause), `f62446b`: `AuthenticatedUser` principal, narrow filter catch, disabled/locked users refused, open-in-view off. |
-| [BUG-05](#bug-05) | ⬜ OPEN | Still open: `UserProfileResponseDTO` holds `Role role`. |
+| [BUG-05](#bug-05) | ✅ DONE | `14c65e1`: `/users/me` returns `RoleSummaryDTO` (name, sorted permissions), `UserMapper`, strict JSON test, Angular DTO aligned. |
 | [BUG-06](#bug-06) | ⏸️ DEFERRED | No mail is sent today. Applies only when mail returns. |
 | [BUG-07](#bug-07) | 🗑️ OBSOLETE | The activation flow was removed in Phase 1. |
 | [BUG-08](#bug-08) | ✅ DONE | Fixed in `8092269`. The ArchUnit rule moves to ARC-02. |
@@ -945,7 +945,7 @@ Normalize role naming:
 > | 2. Immutable `AuthenticatedUser`, `User` no longer `UserDetails` | ✅ `shared/security/AuthenticatedUser` record (id, email, names, hash, enabled, locked, authorities as an unmodifiable set; `toString` without the hash). `UserDetailsServiceImpl` builds it in a `@Transactional(readOnly = true)`; the authority mapping moved there from `User.getAuthorities()`. `AuthenticationService` expects it. ArchUnit: no `..entity..` class may implement `UserDetails` |
 > | 3. Narrow catch, DEBUG log, `shouldNotFilter` | ✅ Only `JwtException`, `IllegalArgumentException` and `UsernameNotFoundException` leave the request anonymous; a database outage propagates (5xx). Login and logout are skipped, through `PublicEndpoints` (shared with `SecurityConfig`). **Also fixed:** a valid token kept working for a disabled or locked user; the filter now refuses them at the next request |
 > | 4. `spring.jpa.open-in-view=false` | ✅ Set, with a comment |
-> | 5. End-to-end test | ✅ Bootstrap admin → login → `GET /roles` (`BootstrapInitializersTest`), plus `JwtAuthenticationFilterTest` with a real token (valid; disabled, locked, deleted → 401) and `JwtFilterFailureTest` (outage not swallowed; logout skips the filter). ➖ `GET /users/me` waits for [BUG-05](#bug-05): its DTO still holds the `Role` entity |
+> | 5. End-to-end test | ✅ (`/users/me` part done in BUG-05, `14c65e1`) Bootstrap admin → login → `GET /roles` (`BootstrapInitializersTest`), plus `JwtAuthenticationFilterTest` with a real token (valid; disabled, locked, deleted → 401) and `JwtFilterFailureTest` (outage not swallowed; logout skips the filter). ➖ `GET /users/me` waits for [BUG-05](#bug-05): its DTO still holds the `Role` entity |
 
 **Correction:** the 🔴 failure is fixed and proven by `bootstrapAdminCanLogInAndReadRoles`: `findByEmail` carries the `@EntityGraph`. Remaining work:
 - Step 2: `User` still implements `UserDetails` and is stored in the `SecurityContext`.
@@ -979,9 +979,17 @@ Decouple the security principal from the JPA entity and load authorities eagerly
 <a id="bug-05"></a>
 ### BUG-05 🔴 `/users/me` returns a JPA entity
 
-> **⬜ OPEN** · Still open: `UserProfileResponseDTO` holds `Role role`.
+> **✅ DONE** (2026-12-25) · `14c65e1` (back end and front end in one commit). Full build: 256 tests pass (252 before + 4 new), then the formatting check. Front end type-checked with `tsc`. Details in `realized tasks explanation.md`.
 >
-> **Note from [BUG-04](#bug-04) (`f62446b`):** `open-in-view` is now off, so returning the `Role` entity from `/users/me` can't work any more (it never had a test). Do BUG-05 next; add the `/users/me` integration test that BUG-04's step 5 asked for.
+> | Prompt step | Result |
+> |---|---|
+> | 1. `UserProfileResponseDTO` with `RoleSummaryDTO`, no entity in any DTO, ArchUnit | ✅ `id, firstname, lastname, email, role(name, permissions)`; permissions sorted and unmodifiable. ArchUnit `dtosDoNotDependOnEntities`: no `..dto..` class depends on `..entity..` |
+> | 2. One mapper for both methods | ✅ `user/mapper/UserMapper` (hand-written, like `RoleMapper`; MapStruct not worth it for two small mappers). `getUserProfileById` deleted: it had no caller (see the correction) |
+> | 3. Map inside a read-only transaction, with the BUG-04 query | ✅ `getProfileByUsername` maps inside `@Transactional(readOnly = true)`, on `findByEmail` (role and permissions in one query) |
+> | 4. Angular `AuthUserProfileDto` | ✅ `id: number`, `firstname`/`lastname` nullable, `role.permissions: AppPermission[]`. ➖ Generated TS types: left to [FE-05](#fe-05) |
+> | 5. JSON shape test | ✅ `UserProfileTest` (full context, not `@WebMvcTest`): bootstrap admin logs in, then `GET /users/me` is compared **strictly** with the expected JSON; no leaked fields; 401 when anonymous. This is also BUG-04's step 5. Run against the old code: 200, but `role` had **no `permissions`**, the field the Angular guard reads |
+>
+> **Note from [BUG-04](#bug-04) (`f62446b`), corrected:** the old `/users/me` still answered 200 with `open-in-view` off (the role and grants were loaded by the entity graph), but the body never had `role.permissions`, so every front-end permission check would fail.
 
 **Correction:** step 1's `getUserProfileById` has no caller today, because its controller method is commented out. Step 4's `id` should stay a `number` on the frontend. The commented method also uses `hasAuthority('user:read')`, which matches no real permission.
 
@@ -2156,6 +2164,8 @@ Fix and standardize Angular route guards:
 ### FE-05 🟠 Frontend/backend contract mismatch
 
 > **🟡 PARTIAL** · `register-request.dto.ts` is gone. The rest is open.
+>
+> **Progress:** `AuthUserProfileDto` (step 2) matches the back end since [BUG-05](#bug-05) (`14c65e1`); `AppPermission` (step 3) since [ARC-01](#arc-01) (`327c94b`). Still open: generated types (step 1), `LoginRequestDto`/`AuthResponseDto` (step 2), the OpenAPI snapshot test (step 4).
 
 **Correction:** remove `RegisterRequestDto` from step 2. `AuthResponseDto.token` and `user` are still declared and never sent. Step 1 needs the API docs reachable in dev, which [SEC-05](#sec-05) keeps.
 
@@ -2549,7 +2559,7 @@ release rolls back by itself.
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
-| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, [BUG-05](#bug-05), [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
+| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.

@@ -20,8 +20,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [BUG-10](#bug-10-role-management-patch-delete-and-protected-system-roles) | A5 | `4b16225` | ✅ DONE |
 | [PER-03](#per-03-constant-query-count-for-get-roles) | A5 | `10a1468` | ✅ DONE |
 | [BUG-04](#bug-04-a-security-principal-separate-from-the-jpa-entity) | A6 | `f62446b` | ✅ DONE |
+| [BUG-05](#bug-05-users-me-returns-plain-values) | A6 | `14c65e1` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 → SEC-09 → AUTH-01 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 → AUTH-01 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1593,7 +1594,7 @@ The account-status check is two lines (`isEnabled()`, `isAccountNonLocked()`), d
 
 Each lazy association must now be loaded inside the service's transaction. A mistake fails loudly with a `LazyInitializationException` in development, instead of silently running queries from the controller or from Jackson. The full build ran with it: no such exception anywhere, and Spring Boot's startup warning is gone.
 
-The one known casualty is `GET /users/me`, whose DTO still contains the `Role` entity (BUG-05, next). It had no test.
+The one known casualty was expected to be `GET /users/me`, whose DTO still contained the `Role` entity (BUG-05, next). It had no test. (Measured in BUG-05: it still answered 200, because the entity graph had loaded the role, but without the `role.permissions` field the front end needs.)
 
 #### 6. The tests
 
@@ -1618,3 +1619,82 @@ The test members get a role of their own, not ADMIN: a first run failed because 
 ### What's next
 
 BUG-05: `/users/me` returns the JPA `Role` entity. Replace it with a role summary (name and permissions), add a mapper, test the exact JSON, and align the Angular DTO.
+
+---
+
+## BUG-05: /users/me returns plain values
+
+> Stage A6 of the back-end plan (section 8), the second step. Done in `14c65e1` (2026-12-25), back end and front end in one commit. 8 files, +185 / −35 lines. Full build: 256 tests pass (252 before + 4 new), then the formatting check. The front end is type-checked with `tsc`.
+
+### The problem
+
+```java
+public record UserProfileResponseDTO(long id, String firstname, String lastname, String email, Role role) {}
+```
+
+`Role` is the JPA entity. Putting it in a response DTO means Jackson serializes whatever getters the entity has, after the transaction is over.
+
+| Problem | Why it hurt |
+|---|---|
+| The response depended on the entity's getters | Any field added to `Role` (or to the grant entities, or the audit base class) would silently appear in the API. Lazy associations reached Jackson; open-in-view is off since BUG-04, so the next one would throw |
+| **No `role.permissions` in the body** | Measured with the new test against the old code: 200, but `role` had no `permissions`. The Angular `AuthService.hasPermission` and the permission guard read exactly `user.role.permissions`, so every permission check on the front end would fail |
+| The mapping was written twice | `getProfileByUsername` and `getUserProfileById` built the DTO by hand, each its own way to get wrong |
+| `/users/me` had no test | So nobody knew the above |
+| The Angular type disagreed | `id: string` while the back end sends a number; names typed as always present |
+
+### The commit, explained point by point
+
+#### 1. "UserProfileResponseDTO holds a RoleSummaryDTO"
+
+```java
+public record RoleSummaryDTO(String name, List<String> permissions) { ... }
+public record UserProfileResponseDTO(long id, String firstname, String lastname, String email, RoleSummaryDTO role) {}
+```
+
+- **Only plain values.** Strings, numbers, a list of strings. The JSON is exactly what the record says, nothing more.
+- **Permissions sorted.** A `Set` has no order, so the JSON array could change between calls; a sorted `List` is stable, readable, and comparable in tests. The compact constructor copies it with `List.copyOf` (unmodifiable).
+- **Why a separate summary and not `RoleResponseDTO`** (the role API's DTO): the profile shouldn't depend on the role API's shape (it has `id` and `system`, which the profile doesn't need), and the `user` feature would depend on `role`'s DTOs.
+
+#### 2. "UserMapper maps the profile inside the read-only transaction"
+
+`user/mapper/UserMapper` is the one place that turns a `User` into its API form, like `RoleMapper` for roles. `getProfileByUsername` is `findByEmail(...).map(userMapper::toProfile)` inside `@Transactional(readOnly = true)`: `findByEmail` loads user, role, grants and permissions in **one** query (the entity graph), and the mapper reads them before the transaction ends.
+
+#### 3. "Unused getUserProfileById removed"
+
+The issue's correction noted it has no caller (its controller method had been commented out and is gone). Keeping it would mean a second mapping path, untested, using `findById` without the entity graph: a lazy-loading bug waiting for its first caller. If a "profile by id" endpoint is needed later, it should be written then, with its own test.
+
+#### 4. "Angular AuthUserProfileDto matches the response"
+
+```ts
+export interface AuthUserProfileDto {
+  id: number;
+  email: string;
+  firstname: string | null;
+  lastname: string | null;
+  role: { name: string; permissions: AppPermission[] };
+}
+```
+
+`id` is a number (it's a `long`), the names may be `null` (the bootstrap admin has none), and `permissions` uses `AppPermission`, aligned with the back end in ARC-01. Type-checked with `tsc`; the front end can't be run until FE-09.
+
+#### 5. "Tests"
+
+| Test | What it proves |
+|---|---|
+| `UserProfileTest.theProfileHasExactlyTheDocumentedShape` | The bootstrap admin logs in, then `GET /users/me` with the cookie. The body is compared with `JsonCompareMode.STRICT` against an object built from the database (id, names) and the permission registry (every permission, sorted): any extra field, missing field or wrong order fails. This is also the end-to-end test BUG-04's step 5 asked for |
+| `…thePermissionsArePlainStrings` | `role.permissions` holds strings; no `rolePermissions`, no role `id`, no `password` |
+| `…anonymousCallersGet401` | Without a login, 401 |
+| `ArchitectureTest.dtosDoNotDependOnEntities` | No class in a `dto` package depends on one in an `entity` package. Only this DTO broke the rule before |
+| `UserServiceTest` (changed) | Builds the service with the mapper |
+
+**Checked against the old code.** The old DTO and service were put back temporarily (and the new mapper removed, so it compiled) and the new test run: 2 of 3 fail, with "No value at JSON path `$.role.permissions[0]`". A first attempt didn't compile and only showed the previous run's report; it was redone after clearing the reports. The files were restored and the full build rerun.
+
+### Decisions
+
+- **A full `@SpringBootTest` instead of `@WebMvcTest`** (the prompt's suggestion): the point is the real chain, login cookie → JWT filter → principal → service → mapper → JSON. A slice test with mocks would have passed with the old bug too.
+- **Hand-written mapper, no MapStruct**: two small mappers don't justify an annotation processor.
+- **Generated TypeScript types** stay with FE-05.
+
+### What's next
+
+SEC-09, in stage A6: JWT hardening (refresh tokens are handled separately, in AUTH-01).
