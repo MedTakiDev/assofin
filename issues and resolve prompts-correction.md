@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 31 done · 7 partial · 17 open · 2 obsolete · 1 deferred (updated 2026-12-25: BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 32 done · 7 partial · 16 open · 2 obsolete · 1 deferred (updated 2026-12-25: SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -45,7 +45,7 @@
 | [SEC-06](#sec-06) | ⬜ OPEN | Only `/auth/login` applies now. Do it after Redis returns. |
 | [SEC-07](#sec-07) | ⬜ OPEN | Still open. Depends on the dev proxy from FE-06. |
 | [SEC-08](#sec-08) | 🟡 PARTIAL | `RedisDebugConfig` is gone. Port binding is still open. |
-| [SEC-09](#sec-09) | ⬜ OPEN | Still open. Refresh tokens moved to AUTH-01. |
+| [SEC-09](#sec-09) | ✅ DONE | `01d61bd`: key checked once at startup, `iss`/`aud` required, `jti`, 30s skew, identity-only claims, `Clock`. Refresh tokens in AUTH-01. |
 | [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`). Improvements done in `bbbeda6`: `AuditableEntity`, `Instant`, a `Clock`-backed time source, `createdBy`/`updatedBy`. |
 | [BUG-02](#bug-02) | ✅ DONE | `RoleInitializer` + `AdminUserInitializer`, tested. |
 | [BUG-03](#bug-03) | ✅ DONE | Fixed for system roles (`641e42a`), proven by a test. The validation gap moved to BUG-10 is closed (`4b16225`). |
@@ -806,9 +806,19 @@ Document the decision in an ADR (docs/adr/0001-csrf-with-cookie-jwt.md).
 <a id="sec-09"></a>
 ### SEC-09 🟡 JWT hardening
 
-> **⬜ OPEN** · Still open. Refresh tokens moved to AUTH-01.
+> **✅ DONE** (2026-12-25) · `01d61bd` (back end and `.env.example`). Full build: 271 tests pass (256 before + 15 new), then the formatting check. Details in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Validated properties, key built once, fail fast under 256 bits | ✅ `JwtService` decodes and checks the key once, in its constructor: not Base64, or under 32 bytes, stops the startup with a clear message. The parser is built once too. `JwtProperties` was already `@Validated` with a `Duration`; it gains `issuer`, `audience` (`@NotBlank`) and `clockSkew` (default 30s, not negative) |
+> | 2. `iss`, `aud`, `jti`, clock skew | ✅ Written on every token and required on parsing (`requireIssuer`, `requireAudience`); random `jti`; 30s skew. Defaults `assofin` / `assofin-web`, overridable with `JWT_ISSUER` / `JWT_AUDIENCE` (commented in `.env.example`) |
+> | 3. One authority source | ✅ As the correction decided: authorities reloaded from the DB on every request; the `authorities` **and** `fullname` claims are removed. A token holds exactly `jti, iss, aud, sub, iat, exp`. `AuthenticatedUser.displayName()` (used only for `fullname`) removed |
+> | 4. Refresh tokens | ➖ Moved to [AUTH-01](#auth-01) |
+> | 5. `Clock` instead of `Date`, unit tests | ✅ Times come from the shared `Clock` bean. `JwtServiceTest` (15 cases, no Spring): claims, unique `jti`, expired after the skew and accepted within it, wrong key, wrong issuer, wrong audience, a token without `iss`/`aud`, garbage, someone else's token, 16/31-byte and non-Base64 keys, `toString` without the key |
+>
+> The `.env.example` comment ("15 minutes = 86400000 ms") was already fixed earlier (`24h`). **Deployment note:** tokens issued before `01d61bd` have no `iss`/`aud` and are refused, so signed-in users log in once again.
 
-**Correction:**
+**Correction (historical):**
 - Step 4 is too large to live here. It moved to its own issue, [AUTH-01](#auth-01).
 - Step 4 says Redis "like the activation token". That code was deleted.
 - Step 4 scopes the cookie to `/auth/refresh`. That is too narrow: **logout also needs the refresh cookie** to revoke it. Use `/api/v1/auth`.
@@ -2336,6 +2346,8 @@ Commit message: "fix(frontend): restore component imports so the application com
 ### AUTH-01 🟠 Refresh tokens with rotation, stored in Redis
 
 > **⬜ OPEN** · New. Takes over step 4 of [SEC-09](#sec-09).
+>
+> **Ready from SEC-09 (`01d61bd`):** every access token has a unique `jti` (for an optional denylist) and an `iss`/`aud` pair; `JwtService` takes the shared `Clock`, so expiry and rotation can be tested.
 
 **Problem:** a stolen JWT stays valid for 24 hours and logout can't revoke it. Shortening the lifetime without a refresh mechanism would log users out every few minutes.
 
@@ -2559,7 +2571,7 @@ release rolls back by itself.
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
-| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, [SEC-09](#sec-09), [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
+| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, [AUTH-01](#auth-01) (back end), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.

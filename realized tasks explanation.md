@@ -21,8 +21,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [PER-03](#per-03-constant-query-count-for-get-roles) | A5 | `10a1468` | ✅ DONE |
 | [BUG-04](#bug-04-a-security-principal-separate-from-the-jpa-entity) | A6 | `f62446b` | ✅ DONE |
 | [BUG-05](#bug-05-users-me-returns-plain-values) | A6 | `14c65e1` | ✅ DONE |
+| [SEC-09](#sec-09-jwt-hardening) | A6 | `01d61bd` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 → AUTH-01 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1565,7 +1566,7 @@ public record AuthenticatedUser(Long id, String email, String firstname, String 
 - **Immutable.** A record; the compact constructor copies the authorities with `Set.copyOf`, so the set can't be changed afterwards.
 - **In `shared/security`**, next to the filter that uses it. The `user` feature depends on `shared`, never the other way round (ArchUnit rule from ARC-02).
 - **`toString()` leaves out the password hash.** A principal ends up in logs, debugger views and error reports; a hash there is a gift to an attacker.
-- `displayName()` gives "Jane Doe" (or the email) for the token's `fullname` claim, used by `AuthenticationService`.
+- `displayName()` gave "Jane Doe" (or the email) for the token's `fullname` claim. (Removed in SEC-09, together with that claim.)
 
 #### 2. "UserDetailsServiceImpl builds it from the entity inside a read-only transaction"
 
@@ -1698,3 +1699,85 @@ export interface AuthUserProfileDto {
 ### What's next
 
 SEC-09, in stage A6: JWT hardening (refresh tokens are handled separately, in AUTH-01).
+
+---
+
+## SEC-09: JWT hardening
+
+> Stage A6 of the back-end plan (section 8), the third step. Done in `01d61bd` (2026-12-25), back end and `.env.example`. 8 files, +273 / −71 lines. Full build: 271 tests pass (256 before + 15 new), then the formatting check. Step 4 (refresh tokens) is AUTH-01.
+
+### The problem
+
+A JWT (JSON Web Token) is three Base64 parts: a header, a payload of *claims*, and a signature. The server signs it with a secret key; anyone holding the token can **read** the claims, but nobody can change them without the key.
+
+| Problem | Why it hurt |
+|---|---|
+| No `iss` (issuer) or `aud` (audience) | Any token signed with the key was accepted. Another application, or another environment, configured with the same secret could mint tokens this API would trust |
+| No `jti` (token id) | Nothing to identify a single token: no way to revoke one later (AUTH-01) |
+| The key decoded on every call | Wasted work, and a key that was too short or not Base64 was only discovered **at the first login**, in production, instead of at startup |
+| An `authorities` claim nobody read | Authorities are reloaded from the database on every request (PER-03, BUG-04). Two sources of truth, one of them stale for up to 24 hours |
+| A `fullname` claim | Personal data readable by anyone who sees the token (logs, proxies, browser tools), with no use on the server |
+| `new Date()` for times | Expiry couldn't be tested without waiting |
+
+### The commit, explained point by point
+
+#### 1. "The signing key is decoded and checked once, at startup"
+
+`JwtService` now has a constructor that:
+1. decodes the Base64 secret (not Base64 → `IllegalStateException`, "is not valid Base64");
+2. checks it has at least **32 bytes = 256 bits**, the minimum for HS256 (RFC 7518, section 3.2); the message gives the actual size and the `openssl rand -base64 32` command;
+3. builds the `SecretKey` and the **parser** once, and keeps them.
+
+A bean whose constructor throws stops the Spring context, so the application doesn't start with a weak key. Before, `getSignInKey()` decoded the string on every token issued or read.
+
+#### 2. "Tokens carry iss, aud and a jti"
+
+| Claim | Value | Checked when reading |
+|---|---|---|
+| `iss` | `assofin` (env `JWT_ISSUER`) | `requireIssuer`: must be equal |
+| `aud` | `assofin-web` (env `JWT_AUDIENCE`) | `requireAudience`: must contain it |
+| `jti` | a random UUID | not yet; AUTH-01 can denylist it |
+| `sub` | the email | the filter loads that user |
+| `iat`, `exp` | from the shared `Clock` | expiry, with 30s tolerance |
+
+- **Why issuer and audience matter even with a secret key.** Secrets get reused: a dev and a staging environment, or two apps of the same association. With `iss`/`aud` required, a token minted elsewhere is refused even with the right signature.
+- **Clock skew** (`clock-skew: 30s`): two servers rarely agree to the second. Without tolerance, a token could be "expired" on one and valid on the other.
+- **Defaults** (`${JWT_ISSUER:assofin}`): nothing to add to an existing `.env`. `.env.example` shows the two optional variables, commented out.
+- `JwtProperties` gains `issuer` and `audience` (`@NotBlank`) and `clockSkew` (default 30s, refused if negative); its `toString()` still hides the key.
+
+#### 3. "authorities and fullname claims removed"
+
+The issue's correction made the decision: **the database is the only source of authorities**, so a disabled user or a changed role applies at the next request. The `authorities` claim was therefore misleading, and removed. `fullname` too: the server never read it, and a token should carry no personal data it doesn't need. A token is now exactly `jti, iss, aud, sub, iat, exp`. `AuthenticationService` calls `generateToken(user)` without extra claims, and `AuthenticatedUser.displayName()`, which existed only for `fullname`, is gone.
+
+#### 4. "Issue and expiry times come from the shared Clock"
+
+`issuedAt` and `expiration` use `clock.instant()`, and the parser is given the same clock (`.clock(() -> Date.from(clock.instant()))`). The `Clock` bean is the one added in the BUG-01 improvements (also used by auditing and Problem Details). In tests, a `Clock.fixed(...)` makes time a parameter.
+
+#### 5. The tests (`JwtServiceTest`)
+
+No Spring context: the service is built directly with a fixed clock. To test expiry, a token is issued by a service at `T0` and read by another service, with the same key, whose clock is later.
+
+| Test | What it proves |
+|---|---|
+| `aFreshTokenIsValidForItsUser` | Round trip |
+| `theTokenCarriesIdentityOnly` | Exactly the six claims, right values; no `authorities`, no `fullname` |
+| `everyTokenHasItsOwnId` | Two tokens, two `jti` |
+| `anExpiredTokenIsRefused` / `aSmallClockDifferenceIsTolerated` | Refused 31s after expiry, accepted at 29s: the skew works in both directions |
+| `aTokenSignedWithAnotherKeyIsRefused` | `SignatureException` |
+| `…AnotherIssuer… / …AnotherAudience…IsRefusedEvenWithTheSameKey` | `IncorrectClaimException`, with a correct signature |
+| `aTokenWithoutIssuerIsRefused` | A token built like the old ones (no `iss`/`aud`) is refused |
+| `garbageIsRefused`, `aTokenForSomeoneElseIsNotValidForThisUser` | The obvious cases |
+| `aKeyUnder256BitsStopsTheStartup` (16, 31 bytes), `aKeyThatIsNotBase64StopsTheStartup` | Clear startup errors |
+| `thePropertiesNeverPrintTheKey` | `toString` hides the key and shows the default skew |
+
+The existing filter, cookie and login tests (BUG-04, BUG-05, HYG-01) still pass with the new tokens.
+
+### Decisions
+
+- **Tokens issued before this commit are refused** (no `iss`/`aud`). Accepting them for a transition period would mean keeping the weakness; users simply log in once more.
+- **The `jti` is written but not checked yet**: checking it means a denylist, which belongs with refresh tokens and logout in AUTH-01.
+- **Defaults for issuer and audience** rather than required variables: secure by default, and no deployment breaks.
+
+### What's next
+
+AUTH-01 (back end): short-lived access tokens, rotated refresh tokens stored hashed in Redis, `POST /auth/refresh`, and a logout that revokes them.
