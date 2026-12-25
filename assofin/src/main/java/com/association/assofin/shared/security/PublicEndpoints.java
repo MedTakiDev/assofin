@@ -6,7 +6,11 @@ import java.util.Set;
 /** The endpoints anyone may call, shared by SecurityConfig and the JWT filter (which skips them). */
 public final class PublicEndpoints {
 
-    public static final String[] PATHS = {"/auth/login", "/auth/logout"};
+    /**
+     * {@code /auth/refresh} is public because it is called exactly when the access token has expired:
+     * the refresh cookie is its credential (AUTH-01).
+     */
+    public static final String[] PATHS = {"/auth/login", "/auth/refresh", "/auth/logout"};
 
     private static final Set<String> PATH_SET = Set.of(PATHS);
 

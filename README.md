@@ -73,7 +73,10 @@ Production has no `.env`. The deployment platform injects these as real environm
 | `POSTGRES_USER` | Yes | `assofin` |
 | `POSTGRES_PASSWORD` | Yes | (secret) |
 | `JWT_SECRET_KEY` | Yes | (secret, `openssl rand -base64 32`) |
-| `JWT_EXPIRATION` | Yes | `24h` |
+| `JWT_EXPIRATION` | Yes | `15m` (the refresh token renews it) |
+| `REDIS_HOST` | Yes | `redis.internal` |
+| `REDIS_PORT` | No, default `6379` | `6379` |
+| `REDIS_PASSWORD` | Yes | (secret) |
 | `CORS_ALLOWED_ORIGINS` | Yes | `https://app.example.org` |
 | `MAIL_HOST` | Yes | `smtp.example.org` |
 | `MAIL_PORT` | Yes | `587` |

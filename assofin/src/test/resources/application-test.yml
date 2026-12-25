@@ -9,6 +9,11 @@ spring:
     url: jdbc:postgresql://replaced-by-testcontainers/test
     username: test
     password: test
+  # Same as the datasource: the Redis Testcontainer's @ServiceConnection takes precedence.
+  data:
+    redis:
+      host: replaced-by-testcontainers
+      password: not-used
   mail:
     host: localhost
     port: 1025

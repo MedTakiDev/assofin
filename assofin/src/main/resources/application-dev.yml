@@ -28,3 +28,5 @@ application:
       # Never set these in any other profile.
       name: access_token
       secure: false
+    refresh-token:
+      cookie-name: refresh_token # __Secure- requires HTTPS too

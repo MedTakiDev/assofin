@@ -31,6 +31,8 @@ import org.springframework.test.context.ActiveProfiles;
             "POSTGRES_PASSWORD=not-a-real-secret",
             "JWT_SECRET_KEY=dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LTMyLWJ5dGVzISE=",
             "JWT_EXPIRATION=15m",
+            "REDIS_HOST=replaced-by-testcontainers",
+            "REDIS_PASSWORD=not-a-real-secret",
             "CORS_ALLOWED_ORIGINS=https://app.example.org",
             "MAIL_HOST=smtp.example.org",
             "MAIL_PORT=587",

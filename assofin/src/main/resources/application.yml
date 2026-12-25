@@ -28,6 +28,21 @@ spring:
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
 
+  # Refresh tokens (AUTH-01). Boot's auto-configuration and StringRedisTemplate, no custom config
+  # (ARC-03). Short timeouts: when Redis is down, /auth/refresh answers 503 in about 2s instead of
+  # hanging for Lettuce's default minute. Requests with a valid access token don't use Redis at all.
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: 2s
+      connect-timeout: 2s
+      # No Redis repositories: only StringRedisTemplate. Otherwise Spring Data asks, for every JPA
+      # repository, whether it might belong to Redis.
+      repositories:
+        enabled: false
+
   # The schema belongs to Flyway (src/main/resources/db/migration), in every profile. Hibernate only
   # checks at startup that the entities match the tables, and stops the application if they don't.
   # Never change a migration that has run anywhere: add a new V<n>__description.sql instead.
@@ -87,6 +102,15 @@ application:
       # than a developer machine must use it. AuthCookieProperties checks the combination at startup.
       name: __Host-access_token
       secure: true
+    # AUTH-01: the opaque, rotated refresh token. Its cookie reuses secure, same-site and domain from
+    # the cookie settings above. __Host- would need Path=/, so the production name is __Secure-, and
+    # the path covers exactly /auth/refresh and /auth/logout (logout needs it to revoke the session).
+    refresh-token:
+      cookie-name: __Secure-refresh_token
+      cookie-path: /api/v1/auth
+      idle-ttl: 8h # unused for this long: log in again
+      absolute-ttl: 7d # at most this long after the login, however active
+      reuse-grace: 10s # a rotated token sent again within this window is a race (two tabs), not a theft
     jwt:
       secret-key: ${JWT_SECRET_KEY}
       # A duration such as 24h or 15m. A plain number is read as milliseconds.

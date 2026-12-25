@@ -24,6 +24,8 @@ public enum BusinessErrorCodes {
     /** Wrong email or password. Also used for locked or disabled accounts, so login never reveals them. */
     BAD_CREDENTIALS(UNAUTHORIZED, "Login and / or password is incorrect"),
     AUTHENTICATION_REQUIRED(UNAUTHORIZED, "Authentication required"),
+    /** The refresh token is missing, expired, revoked or reused: sign in again (AUTH-01). */
+    SESSION_EXPIRED(UNAUTHORIZED, "Session expired"),
     ACCESS_DENIED(FORBIDDEN, "Access denied"),
 
     // Request errors detected by Spring MVC or Bean Validation
@@ -47,6 +49,8 @@ public enum BusinessErrorCodes {
     // Server and infrastructure
     SERVER_ERROR(INTERNAL_SERVER_ERROR, "Internal server error"),
     MAIL_SERVICE_UNAVAILABLE(SERVICE_UNAVAILABLE, "Email service unavailable"),
+    /** The refresh-token store (Redis) can't be reached, so sessions can't be renewed (AUTH-01). */
+    SESSION_STORE_UNAVAILABLE(SERVICE_UNAVAILABLE, "Session store unavailable"),
     ;
 
     private final HttpStatus httpStatus;

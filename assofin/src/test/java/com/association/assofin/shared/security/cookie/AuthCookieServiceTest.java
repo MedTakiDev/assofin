@@ -3,6 +3,7 @@ package com.association.assofin.shared.security.cookie;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.association.assofin.shared.security.jwt.JwtProperties;
+import com.association.assofin.shared.security.refresh.RefreshTokenProperties;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.time.Duration;
@@ -129,7 +130,8 @@ class AuthCookieServiceTest {
     void clearingCookieMatchesAConfiguredDomainAndPath() {
         AuthCookieProperties properties = new AuthCookieProperties("x", true, "Lax", "/api", "example.com");
 
-        assertClearingMatchesAccessCookie(new AuthCookieService(properties, jwtProperties(ONE_DAY_MS)));
+        assertClearingMatchesAccessCookie(
+                new AuthCookieService(properties, jwtProperties(ONE_DAY_MS), refreshDefaults()));
     }
 
     private static void assertClearingMatchesAccessCookie(AuthCookieService service) {
@@ -142,6 +144,60 @@ class AuthCookieServiceTest {
         assertThat(clearing.isSecure()).isEqualTo(access.isSecure());
         assertThat(clearing.isHttpOnly()).isEqualTo(access.isHttpOnly());
         assertThat(clearing.getSameSite()).isEqualTo(access.getSameSite());
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Refresh cookie (AUTH-01)
+    // ---------------------------------------------------------------------------------
+
+    @Test
+    void inProdTheRefreshCookieIsSecureAndOnlySentToTheAuthEndpoints() throws IOException {
+        ResponseCookie cookie =
+                serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml").createRefreshTokenCookie("opaque");
+
+        // __Secure- (not __Host-, which would force Path=/ and send it to every endpoint)
+        assertThat(cookie.getName()).isEqualTo("__Secure-refresh_token");
+        assertThat(cookie.getPath()).isEqualTo("/api/v1/auth");
+        assertThat(cookie.isSecure()).isTrue();
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getSameSite()).isEqualTo("Strict");
+        assertThat(cookie.getMaxAge()).isEqualTo(Duration.ofDays(7));
+    }
+
+    @Test
+    void devProfileUsesAPlainRefreshCookieForLocalHttp() throws IOException {
+        ResponseCookie cookie =
+                serviceFor(ONE_DAY_MS, SHARED, "application-dev.yml").createRefreshTokenCookie("opaque");
+
+        assertThat(cookie.getName()).isEqualTo("refresh_token");
+        assertThat(cookie.isSecure()).isFalse();
+        assertThat(cookie.getPath()).isEqualTo("/api/v1/auth");
+    }
+
+    @Test
+    void clearingRefreshCookieMatchesTheRefreshCookie() throws IOException {
+        AuthCookieService service = serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml");
+        ResponseCookie refresh = service.createRefreshTokenCookie("opaque");
+        ResponseCookie clearing = service.createClearingRefreshCookie();
+
+        assertThat(clearing.getValue()).isEmpty();
+        assertThat(clearing.getMaxAge()).isEqualTo(Duration.ZERO);
+        assertThat(clearing.getName()).isEqualTo(refresh.getName());
+        assertThat(clearing.getPath()).isEqualTo(refresh.getPath());
+        assertThat(clearing.getDomain()).isEqualTo(refresh.getDomain());
+        assertThat(clearing.isSecure()).isEqualTo(refresh.isSecure());
+        assertThat(clearing.getSameSite()).isEqualTo(refresh.getSameSite());
+    }
+
+    @Test
+    void extractsTheRefreshTokenFromItsOwnCookieOnly() throws IOException {
+        AuthCookieService service = serviceFor(ONE_DAY_MS, SHARED, "application-prod.yml");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setCookies(new Cookie("__Host-access_token", JWT), new Cookie("__Secure-refresh_token", "opaque"));
+
+        assertThat(service.extractRefreshToken(request)).isEqualTo("opaque");
+        assertThat(service.extractAccessToken(request)).isEqualTo(JWT);
+        assertThat(service.extractRefreshToken(new MockHttpServletRequest())).isNull();
     }
 
     // ---------------------------------------------------------------------------------
@@ -191,7 +247,19 @@ class AuthCookieServiceTest {
         AuthCookieProperties properties =
                 Binder.get(environment).bindOrCreate("application.security.cookie", AuthCookieProperties.class);
 
-        return new AuthCookieService(properties, jwtProperties(jwtExpirationMs));
+        RefreshTokenProperties refresh = Binder.get(environment)
+                .bindOrCreate("application.security.refresh-token", RefreshTokenProperties.class);
+
+        return new AuthCookieService(properties, jwtProperties(jwtExpirationMs), refresh);
+    }
+
+    private static RefreshTokenProperties refreshDefaults() {
+        return new RefreshTokenProperties(
+                "__Secure-refresh_token",
+                "/api/v1/auth",
+                Duration.ofHours(8),
+                Duration.ofDays(7),
+                Duration.ofSeconds(10));
     }
 
     private static JwtProperties jwtProperties(long expirationMs) {

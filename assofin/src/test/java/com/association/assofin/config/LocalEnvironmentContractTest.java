@@ -100,6 +100,17 @@ class LocalEnvironmentContractTest {
     }
 
     @Test
+    void developmentAndTestsUseTheSameRedisImage() throws IOException {
+        assertThat(loadCompose()).containsEntry("services.redis.image", TestcontainersConfiguration.REDIS_IMAGE);
+    }
+
+    @Test
+    void redisRequiresAPassword() throws IOException {
+        // AUTH-01: refresh-token hashes live there; an open Redis on a laptop is still an open Redis.
+        assertThat(loadCompose()).containsEntry("services.redis.command[1]", "--requirepass");
+    }
+
+    @Test
     void everyPublishedPortIsReachableFromThisMachineOnly() throws IOException {
         // Docker publishes ports past the host firewall, and a port without an address listens on
         // every network interface.
