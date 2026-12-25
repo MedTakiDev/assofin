@@ -6,6 +6,7 @@ import com.association.assofin.shared.error.ResourceNotFoundException;
 import com.association.assofin.user.dto.request.CreateUserRequestDTO;
 import com.association.assofin.user.dto.response.UserProfileResponseDTO;
 import com.association.assofin.user.entity.User;
+import com.association.assofin.user.mapper.UserMapper;
 import com.association.assofin.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +19,7 @@ public class UserService {
     private final RoleService roleService;
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
+    private final UserMapper userMapper;
 
     @Transactional
     public User saveUser(CreateUserRequestDTO request) {
@@ -44,31 +46,12 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User with id " + id + " not found"));
     }
 
+    /** The caller's profile: user, role and permissions in one query, mapped inside the transaction. */
     @Transactional(readOnly = true)
     public UserProfileResponseDTO getProfileByUsername(String email) {
-        User user = userRepository
+        return userRepository
                 .findByEmail(User.normalizeEmail(email))
+                .map(userMapper::toProfile)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return UserProfileResponseDTO.builder()
-                .id(user.getId())
-                .email(user.getEmail())
-                .firstname(user.getFirstname())
-                .lastname(user.getLastname())
-                .role(user.getRole())
-                .build();
-    }
-
-    @Transactional(readOnly = true)
-    public UserProfileResponseDTO getUserProfileById(Long userId) {
-        User user = userRepository
-                .findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User with id " + userId + " not found"));
-        return UserProfileResponseDTO.builder()
-                .id(user.getId())
-                .email(user.getEmail())
-                .firstname(user.getFirstname())
-                .lastname(user.getLastname())
-                .role(user.getRole())
-                .build();
     }
 }

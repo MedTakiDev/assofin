@@ -110,6 +110,16 @@ class ArchitectureTest {
             .resideInAnyPackage(BASE + ".role..", BASE + ".user..", BASE + ".auth..")
             .because("each feature registers its own permissions with a PermissionProvider bean");
 
+    /** BUG-05: an API contract made only of plain values; an entity in a DTO leaks lazy proxies and internals. */
+    @ArchTest
+    static final ArchRule dtosDoNotDependOnEntities = noClasses()
+            .that()
+            .resideInAPackage("..dto..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("..entity..")
+            .because("DTOs are serialized to JSON outside the transaction (BUG-05)");
+
     /** BUG-04: the principal is AuthenticatedUser; a JPA entity must never be stored in the SecurityContext. */
     @ArchTest
     static final ArchRule entitiesAreNotSecurityPrincipals = noClasses()

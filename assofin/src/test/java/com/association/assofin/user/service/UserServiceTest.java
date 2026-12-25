@@ -11,6 +11,7 @@ import com.association.assofin.shared.error.BusinessErrorCodes;
 import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
 import com.association.assofin.user.dto.request.CreateUserRequestDTO;
+import com.association.assofin.user.mapper.UserMapper;
 import com.association.assofin.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class UserServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final UserService userService =
-            new UserService(mock(RoleService.class), mock(PasswordEncoder.class), userRepository);
+            new UserService(mock(RoleService.class), mock(PasswordEncoder.class), userRepository, new UserMapper());
 
     @Test
     void aDuplicateEmailIsAConflictAndNothingIsSaved() {

@@ -17,16 +17,18 @@ export type AppPermission =
   | 'user:delete'; // 👈 Evaluated by the Component Layer
 
 
+/**
+ * The body of GET /users/me, exactly as the back end sends it (UserProfileResponseDTO, BUG-05).
+ * `firstname` and `lastname` may be null (e.g. the bootstrap admin). `permissions` is sorted.
+ * The back end enforces every permission itself; the front end only uses them to show or hide actions.
+ */
 export interface AuthUserProfileDto {
-  id: string;
+  id: number;
   email: string;
-  firstname: string;
-  lastname: string;
+  firstname: string | null;
+  lastname: string | null;
   role: {
     name: string;
-    permissions: AppPermission[]; // 👈 Array of granular permissions granted to this user
-  };          // e.g., "Finance Manager"
+    permissions: AppPermission[];
+  };
 }
-
-
-//todo refactor the code above to meet the best practices permissions / roles / userProfile
