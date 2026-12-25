@@ -4,8 +4,6 @@ import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
 import com.association.assofin.auth.dto.response.AuthenticationResponseDTO;
 import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.jwt.JwtService;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,9 +22,8 @@ public class AuthenticationService {
         if (!(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             throw new IllegalStateException("Authentication returned an unexpected principal type");
         }
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("fullname", user.displayName());
-        var jwtToken = jwtService.generateToken(claims, user);
+        // No claims beyond the identity: a JWT is readable by whoever holds it (SEC-09).
+        var jwtToken = jwtService.generateToken(user);
         return AuthenticationResponseDTO.builder().token(jwtToken).build();
     }
 }

@@ -61,12 +61,6 @@ public record AuthenticatedUser(
         return enabled;
     }
 
-    /** "Jane Doe", or the email when no name is known. */
-    public String displayName() {
-        String name = ((firstname == null ? "" : firstname) + " " + (lastname == null ? "" : lastname)).trim();
-        return name.isEmpty() ? email : name;
-    }
-
     /** Without the password hash: a principal ends up in logs and debugger views. */
     @Override
     public String toString() {

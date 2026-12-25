@@ -195,6 +195,6 @@ class AuthCookieServiceTest {
     }
 
     private static JwtProperties jwtProperties(long expirationMs) {
-        return new JwtProperties("test-only-key", Duration.ofMillis(expirationMs));
+        return new JwtProperties("test-only-key", Duration.ofMillis(expirationMs), "assofin", "assofin-web", null);
     }
 }
