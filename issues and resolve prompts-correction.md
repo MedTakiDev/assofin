@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 38 done · 5 partial · 13 open · 2 obsolete · 1 deferred (updated 2026-12-26: OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 39 done · 4 partial · 13 open · 2 obsolete · 1 deferred (updated 2026-12-26: TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -73,7 +73,7 @@
 | [CFG-05](#cfg-05) | ✅ DONE | `60afa07`. Coverage threshold to TST-01, Spotless binding to HYG-01. |
 | [OPS-01](#ops-01) | ✅ DONE (back end) | CI in `89b6016`; the rest in `fb3174a`: back-end image (digest-pinned, non-root, healthcheck) built by CI, Actuator on port 8081 with its own security chain, graceful shutdown, Hikari limits, OpenAPI metadata, README. Front-end image in B7, front-end CI in OPS-02. |
 | [LOG-01](#log-01) | ✅ DONE (back end) | `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end (steps 9-14) in stage B6. |
-| [TST-01](#tst-01) | 🟡 PARTIAL | Backend foundation exists: 87 tests. Frontend specs are still CLI stubs. |
+| [TST-01](#tst-01) | ✅ DONE (back end) | `cb61425`: end-to-end `UserJourneyTest` (real server, browser-like cookie jar) and a JaCoCo minimum in `verify` (90 % lines, 75 % branches). 383 tests, 95.9 % / 80.8 % covered. Front end (steps 6, 7) in stage B7. |
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
 | [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
 | [FE-02](#fe-02) | ⬜ OPEN | Still open. The `strict` flag is missing from `tsconfig.json`. |
@@ -2070,7 +2070,19 @@ Split into commits: "add backend logging, correlation id and audit trail",
 <a id="tst-01"></a>
 ### TST-01 🟠 No real tests
 
-> **🟡 PARTIAL** · Backend foundation exists: 87 tests. Frontend specs are still CLI stubs.
+> **✅ DONE (back end)** (2026-12-26) · Commit `cb61425` (3 files, +189 / −2). Full build: **383 tests** pass (382 before + 1), then Checkstyle, the new coverage check and formatting. Explained in `realized tasks explanation.md`. **This completes stage A7 and the back-end plan.** **Left for later:** the front-end steps 6 and 7 (stage B7, after [FE-09](#fe-09)); "an admin creates a user who then signs in" until an endpoint creates users.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Testcontainers, mail | ✅ Already in place: `TestcontainersConfiguration` (`@ServiceConnection` PostgreSQL and Redis), GreenMail in `MailServiceTest`. Tests need Docker, not `.env` |
+> | 2. Unit tests | ✅ Already in place: `JwtServiceTest`, `RoleTest`, `UserTest`, `UserServiceTest`, the cookie, refresh, throttle, logging and bootstrap tests. `ActivationTokenService` no longer exists |
+> | 3. Endpoint and persistence tests | ✅ Already in place, as MockMvc tests on the full context with the real security chain and real PostgreSQL/Redis (status codes and Problem Details bodies), plus `RolePersistenceTest`, `UserPersistenceTest`, `MigrationTest`, `RoleQueryCountTest`. **Kept instead of `@WebMvcTest` slices**, which would replace the security chain with mocks and test less |
+> | 4. End-to-end journey | ✅ `journey/UserJourneyTest`: real server on a random port and `java.net.http.HttpClient` with a `CookieManager`, so the cookie jar alone decides what is sent where (MockMvc has no context path and hands cookies back by hand). Anonymous 401 → login (two HttpOnly cookies, no JWT in the body) → refresh cookie sent only to `/api/v1/auth` → profile → create a role and list it → refresh (204, both cookies replaced, the new access works) → logout (both cookies removed, profile 401) → a refresh cookie copied before logout is refused (401). Uses the dev cookie settings: over plain HTTP no client sends `Secure`/`__Host-` cookies. **Mutation check:** refresh cookie path widened to `/` → fails (`expected "/api/v1/auth" but was "/"`). The prompt's `POST /users` step can't exist yet (no such endpoint) |
+> | 5. ArchUnit, JaCoCo minimum | ✅ ArchUnit already in `ArchitectureTest`. New `jacoco:check` (`coverage-minimum`, phase `verify`): bundle ≥ 90 % lines and ≥ 75 % branches (`jacoco.minimum.lines`/`.branches` in `pom.xml`), below the measured 95.9 % / 80.8 % to leave room for new features. A 99 % minimum fails it (checked) |
+> | 6, 7. Front-end specs, Playwright | ⏭️ Stage B7 |
+>
+> **Found:** logout answers 200 with an empty body, refresh 204. The test pins today's behaviour; aligning logout on 204 would change the API, so it waits for the front-end auth review in stage B. README: the Tests section describes the test layers, the journey test and the coverage gate.
+>
 
 **Correction:** done: `TestcontainersConfiguration`, `GlobalExceptionHandlerTest`, the cookie tests, and the bootstrap tests. `AssofinApplicationTests` no longer needs live infrastructure.
 
@@ -2798,7 +2810,7 @@ release rolls back by itself.
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
 | A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, ~~[SEC-08](#sec-08)~~ ✅, ~~[SEC-06](#sec-06)~~ ✅. **Done 2026-12-26** |
-| A7 | Observable and deployable | ~~[LOG-01](#log-01)~~ ✅ (back end, finishes the back end of [SEC-02](#sec-02)), ~~the rest of [OPS-01](#ops-01)~~ ✅ (back end), [TST-01](#tst-01) (back end) |
+| A7 | Observable and deployable | ~~[LOG-01](#log-01)~~ ✅ (back end, finishes the back end of [SEC-02](#sec-02)), ~~the rest of [OPS-01](#ops-01)~~ ✅ (back end), ~~[TST-01](#tst-01)~~ ✅ (back end). **Stage A7 complete (2026-12-26): the back-end plan is done** |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.
 
@@ -2853,7 +2865,7 @@ Open a new domain or feature only when all of these are true:
 | Consequence | What to do |
 |---|---|
 | **FE-09 can't wait until the very end.** Every stage B issue needs a compiling app. | It opens stage B, not stage C. |
-| **[LOG-01](#log-01) and [TST-01](#tst-01) expect `POST /users`**, which won't exist yet. | Create test users through `UserRepository`. Add the `USER_CREATED` audit event in step C1. |
+| **[LOG-01](#log-01) and [TST-01](#tst-01) expect `POST /users`**, which won't exist yet. | Create test users through `UserRepository`. Add the `USER_CREATED` audit event in step C1. **TST-01:** the journey test uses the bootstrap administrator; the "new user signs in" step waits for that endpoint. |
 | **The Role and error API will change during stage A** (`/roles`, `role:read`, `ProblemDetail`) while the UI can't be run. | Expected. Stages B4 and B5 align the front end in one pass. |
 | **[AUTH-01](#auth-01) spans both stages.** | Keep the access token lifetime long until silent refresh works in B5. Then set 15 minutes. `.env.example` already says `15m`: until B5, set a longer `JWT_EXPIRATION` in your own `.env` if signing in again every 15 minutes is a problem. |
 | **[AUTH-02](#auth-02) rewrites part of AUTH-01.** | Two separate commits: AUTH-01 first, so there is a working version to compare with and return to. |

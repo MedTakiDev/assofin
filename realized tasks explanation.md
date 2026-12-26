@@ -28,8 +28,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [SEC-06](#sec-06-login-and-refresh-limits) | A6 | `25bb7ab` | ✅ DONE |
 | [LOG-01](#log-01-request-id-audit-trail-and-json-logs) | A7 | `1687c1b` | ✅ DONE (back end) |
 | [OPS-01](#ops-01-docker-image-actuator-and-graceful-shutdown) | A7 | `89b6016`, `fb3174a` | ✅ DONE (back end) |
+| [TST-01](#tst-01-end-to-end-journey-and-a-coverage-minimum) | A7 | `cb61425` | ✅ DONE (back end) |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); next is the front end, stage B1 (FE-09). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2314,3 +2315,62 @@ Everything the smoke test started was removed afterwards.
 ### What's next
 
 TST-01, back-end testing, the last step of stage A7.
+
+---
+
+## TST-01: end-to-end journey and a coverage minimum
+
+> Stage A7 of the back-end plan (section 8), the third and last step. Done in `cb61425` (2026-12-26): 3 files, +189 / −2 lines. Full build: 383 tests pass (382 before + 1), then Checkstyle, the coverage check and formatting. Back end only: the front-end tests come with stage B7. **This completes stage A7 and the back-end plan.**
+
+### The problem
+
+When the review was written, the only test needed a live database. By now the earlier tasks had added 382 tests on real PostgreSQL and Redis containers, covering 95.9 % of lines and 80.8 % of branches. Two things were still missing:
+
+- **Nothing tested the session the way a browser lives it.** Every flow test used MockMvc. MockMvc has no context path (`/api/v1`), and each test hands the cookies back by hand, so a wrong cookie `Path` or name would pass every test and break the real app.
+- **Nothing kept the coverage up.** The JaCoCo report existed, but a feature arriving without tests didn't fail anything.
+
+### What was already there
+
+| Prompt step | Where |
+|---|---|
+| Testcontainers, mail | `TestcontainersConfiguration`, GreenMail in `MailServiceTest` |
+| Unit tests | `JwtServiceTest`, `RoleTest`, `UserServiceTest`, and the cookie, refresh, throttle and logging tests |
+| Endpoint tests | MockMvc tests with the full security chain and real containers: status codes and the Problem Details body |
+| Architecture | `ArchitectureTest` (ArchUnit) |
+
+The prompt asked for `@WebMvcTest` slices. They load only the web layer and replace the security chain with mocks, so they would test less than what's there. The existing tests were kept.
+
+### The commit, point by point
+
+#### 1. "A browser's session, end to end"
+
+`UserJourneyTest` starts the real server on a random port and talks to it with Java's HTTP client and a cookie jar. As in a browser, the jar alone decides which cookie goes with which request.
+
+| Step | Checked |
+|---|---|
+| Before signing in | Profile → 401 |
+| Sign in | Two HttpOnly cookies; no token in the JSON |
+| Cookie paths | The access cookie goes everywhere; the **refresh cookie only to `/api/v1/auth`** |
+| Work | Profile shows the admin's permissions; a new role is created and listed |
+| Renew | 204, both cookies replaced, the new access cookie works |
+| Sign out | Both cookies removed; profile → 401 |
+| Stolen cookie | A refresh cookie copied before sign-out → 401: it's revoked on the server, not only in the browser |
+
+The test runs over plain HTTP, so it uses the local-development cookie names. A browser never sends a `Secure` or `__Host-` cookie without HTTPS, and neither does the test's client.
+
+**Does it catch mistakes?** With the refresh cookie's path temporarily set to `/`, the test failed: `expected "/api/v1/auth" but was "/"`. Then the setting was restored.
+
+#### 2. "Coverage can't silently drop"
+
+`verify` now runs `jacoco:check`: at least **90 % of lines and 75 % of branches** over the whole application. The minimum sits below today's values (95.9 % and 80.8 %), so a new feature has room, but code arriving without tests fails the build. When the same data was checked against a 99 % minimum, the build failed as expected. The README says what to do when a change falls below: add tests, don't lower the minimum.
+
+### Decisions
+
+- **No `@WebMvcTest` slices**, for the reason above.
+- **One journey test, not many.** The details (expiry, races between two tabs, Redis outages) are already covered by the focused tests; the journey test proves the pieces fit together through the real server.
+- **"An admin creates a user, who then signs in"** can't be tested yet: no endpoint creates users.
+- **Logout answers 200, refresh 204.** That's inconsistent, but changing it would change the API the front end calls. The test pins today's behaviour; the front-end auth review in stage B can align them.
+
+### What's next
+
+The back end's plan is done. Stage B1: FE-09, making the front end compile, which must come before any other front-end step.
