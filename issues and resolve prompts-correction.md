@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 32 done · 8 partial · 16 open · 2 obsolete · 1 deferred (updated 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 33 done · 7 partial · 16 open · 2 obsolete · 1 deferred (updated 2026-12-26: AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -84,7 +84,7 @@
 | [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
 | [FE-08](#fe-08) | ⬜ OPEN | Still open. One claim is out of date. |
 | [FE-09](#fe-09) | ⬜ OPEN | **New. 🔴 The frontend does not compile.** Postponed to the start of stage B. |
-| [AUTH-01](#auth-01) | 🟡 PARTIAL | Back end written and tested. Two corrections remain (204 for the losing tab, honest logout), in a follow-up commit. Silent refresh in Angular is stage B5. |
+| [AUTH-01](#auth-01) | ✅ DONE (back end) | `db3bf4e` + corrections `6662806`: rotated opaque refresh tokens in Redis, losing tab 204, honest logout 503. Silent refresh in Angular is stage B5; AUTH-02 replaces the token format. |
 | [AUTH-02](#auth-02) | ⬜ OPEN | **New. Signed, versioned refresh token and one Redis record per session.** Starts once the AUTH-01 corrections are committed. |
 | [OPS-02](#ops-02) | ⬜ OPEN | **New. CI for the front end.** Stage B2, needs FE-09 and FE-08. |
 | [OPS-03](#ops-03) | ⬜ OPEN | **New. CD for the back end.** Stage D, needs a target server. |
@@ -2346,25 +2346,21 @@ Commit message: "fix(frontend): restore component imports so the application com
 <a id="auth-01"></a>
 ### AUTH-01 🟠 Refresh tokens with rotation, stored in Redis
 
-> **🟡 PARTIAL** · Takes over step 4 of [SEC-09](#sec-09). The back end is written and its tests pass; the corrections below come in a follow-up commit. The design is explained in `refresh token explained.md`, and the choices in [section 9](#decision-tokens).
+> **✅ DONE (back end)** (2026-12-26) · Takes over step 4 of [SEC-09](#sec-09). Two commits: `db3bf4e` (the mechanism, 33 files, +1513 / −28) and `6662806` (the corrections, 10 files, +104 / −35). Full build: 303 tests pass (271 before AUTH-01, +30, +2), then the formatting check. The design is explained in `refresh token explained.md`, the choices in [section 9](#decision-tokens), the commits in `realized tasks explanation.md`.
 >
 > | Step | Result |
 > |---|---|
-> | 1-2. Redis dependency and container | ✅ Done |
-> | 3-6. Properties, store, service, cookies | ✅ Done |
-> | 7. Endpoints | 🟡 Work, with the two corrections below |
-> | 8. Revoke sessions on password change or disabling | ⏸️ `revokeAllForUser` is ready and tested, but no feature changes a password or disables a user yet. Call it when one does. Disabled users are already refused on each request |
-> | 9. `JWT_EXPIRATION=15m` in `.env.example` | ✅ Done |
+> | 1-2. Redis dependency and container | ✅ `db3bf4e`: Boot starters only, no custom config (ARC-03). `redis:8.10.2-alpine`, password, `appendonly yes`, `127.0.0.1`, healthcheck through `REDISCLI_AUTH`; same image in Testcontainers, checked by `LocalEnvironmentContractTest`. `testcontainers-redis` not needed: a `GenericContainer` with `@ServiceConnection(name = "redis")` is enough |
+> | 3-6. Properties, store, service, cookies | ✅ `db3bf4e`: `RefreshTokenProperties` (8 h, 7 d, 10 s, validated), `RefreshTokenStore` port and `RedisRefreshTokenStore` adapter, four Lua scripts, only SHA-256 hashes in Redis, `RefreshTokenService`, three new `AuthCookieService` methods |
+> | 7. Endpoints | ✅ Login sets both cookies; `POST /auth/refresh` (public) rotates; logout revokes the family. **Corrected in `6662806`:** the losing tab gets **204 without `Set-Cookie`** (was 401); logout answers **503 `SESSION_REVOCATION_UNAVAILABLE`** when Redis can't confirm, cookies still cleared (was 200) |
+> | 8. Revoke sessions on password change or disabling | ⏸️ `revokeAllForUser` is ready and tested, but no feature changes a password or disables a user yet. Call it when one does. Disabled users are already refused on each request and at refresh |
+> | 9. `JWT_EXPIRATION=15m` in `.env.example` | ✅ Done (keep a longer value in your own `.env` until B5, see section 8) |
 > | 10. Angular silent refresh | ⬜ Stage B5 |
-> | 11. Tests | ✅ Done, to be adapted to the corrections |
+> | 11. Tests | ✅ Rotation, race, reuse, revocation, absolute limit, no raw token in Redis, 16 concurrent refreshes, HTTP flow, Redis outage (refresh 503, logout 503, access-only login). Mutation checks: disabling the "already rotated" check fails 3 tests, storing the raw token fails 8 |
 >
-> **Remaining, in a follow-up commit (2026-12-25):**
-> 1. **The losing tab must get 204, not 401.** Within the 10 s grace window, answer `204` with no `Set-Cookie`. The code answers `401 SESSION_EXPIRED`, so a client would show the login page while the session is fine.
-> 2. **Logout must be honest.** When Redis can't confirm the revocation, clear both cookies and answer `503` with its own code, `SESSION_REVOCATION_UNAVAILABLE`, and a message about logout. Today it answers 200 and only logs the failure.
-> 3. Remove `AuthenticationResponseDTO.token`, which is never filled any more, after checking that nothing reads it.
-> 4. `./mvnw spotless:apply` (two files fail the check), then `./mvnw clean verify`.
+> **Corrections (`6662806`), all four done:** losing tab 204; honest logout; `AuthenticationResponseDTO.token` removed (nothing read it, also removed from the Angular `AuthResponseDto` type, `tsc` clean); formatting of the two files an IDE had reformatted.
 >
-> **Left as is on purpose:** the user is reloaded *after* the rotation, so a database failure at that moment consumes the token and the user signs in again. Fixing it here would need an extra Redis read that [AUTH-02](#auth-02) makes unnecessary.
+> **Left as is on purpose (documented in the `refresh()` Javadoc):** the user is reloaded *after* the rotation, so a database failure at that moment consumes the token and the user signs in again. Fixing it here would need an extra Redis read that [AUTH-02](#auth-02) makes unnecessary.
 >
 > **Decision changed:** "a random opaque string, not a JWT" below describes this issue only. [AUTH-02](#auth-02) replaces it.
 >
@@ -2419,7 +2415,13 @@ Tests
 <a id="auth-02"></a>
 ### AUTH-02 🟡 Signed, versioned refresh token with one Redis record per session
 
-> **⬜ OPEN** · New (2026-12-25). Design agreed, see [section 9](#decision-tokens). **Starts only once the [AUTH-01](#auth-01) corrections are committed.** Stage A6, back end only.
+> **⬜ OPEN** · New (2026-12-25). Design agreed, see [section 9](#decision-tokens). Stage A6, back end only. **Prerequisite met:** the [AUTH-01](#auth-01) corrections are committed (`6662806`).
+>
+> **Notes from checking the prompt against the code (2026-12-26):**
+> - Keep the repo's names: refresh cookie path `/api/v1/auth`, keys under `assofin:refresh:v2:`.
+> - The access token is not only `sub`/`iat`/`exp`: since SEC-09 it also has `jti`, `iss` and `aud = assofin-web`. They stay. The refresh audience must be another value (e.g. `assofin-refresh`), which is what keeps the two tokens apart.
+> - `JwtService` tolerates 30 s of clock skew. Give the refresh parser **no** skew: the same server signs and checks it, and `exp` is the session's hard end. (The Lua check `now >= abs` already refuses it; this keeps the JWT and Redis in agreement.)
+> - AUTH-01's 10 s grace accepts any token rotated in the last 10 s, not only the immediate predecessor. AUTH-02 narrows it to `v = c - 1`, as the answer table says.
 
 **Where:** `JwtService`, `JwtProperties`, `RefreshTokenService`, `RefreshTokenStore`, `RotationResult`, `RedisRefreshTokenStore`, the four Lua scripts, `AuthenticationService`, `AuthCookieService`, and the configuration.
 
@@ -2701,7 +2703,7 @@ release rolls back by itself.
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
-| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, [AUTH-01](#auth-01) (back end, 🟡 in progress), then [AUTH-02](#auth-02), [SEC-06](#sec-06), [SEC-08](#sec-08) |
+| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), then [AUTH-02](#auth-02), [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.

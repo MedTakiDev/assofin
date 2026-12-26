@@ -1,6 +1,6 @@
 # Refresh tokens: how they work, why Redis, and how good the design is
 
-> Scope: the back end of AUTH-01, as it stands in the working tree on 2026-12-25 (not committed yet).
+> Scope: the back end of AUTH-01, committed in `db3bf4e`, with the corrections of `6662806` (2026-12-26): the losing tab gets 204, and logout answers 503 when Redis can't confirm. AUTH-02 will replace the token format; this file describes AUTH-01.
 > The front end doesn't use it yet, so it appears here only as "the client".
 > Checked by reading the code and running the 41 refresh-token, Redis-outage and cookie tests: all pass.
 > The weaknesses in section 6 come from reading the code; no test reproduces them yet.
@@ -119,7 +119,7 @@ The script can answer:
 | Result    | Meaning                                     | HTTP | Cookies cleared? | Session        |
 | --------- | ------------------------------------------- | ---- | ---------------- | -------------- |
 | `ROTATED` | Success                                     | 204  | Replaced         | Continues      |
-| `RACE`    | Already used, 10 s ago or less              | 401  | **No**           | Continues      |
+| `RACE`    | Already used, 10 s ago or less              | 204, no `Set-Cookie` | **No**  | Continues      |
 | `REUSE`   | Already used, more than 10 s ago            | 401  | Yes              | **Ended**, with an event |
 | `UNKNOWN` | Never existed, or expired                   | 401  | Yes              | Over           |
 | `REVOKED` | The family was ended                        | 401  | Yes              | Over           |
@@ -145,7 +145,7 @@ Two limits come with any design of this type:
 
 ### Why the 10-second grace?
 
-Two tabs can refresh at the same moment with the same token. That isn't theft. The first wins; the second is refused but leaves the cookies alone, because the browser is receiving the winner's. The grace **never issues a second token**, so it gives a thief nothing.
+Two tabs can refresh at the same moment with the same token. That isn't theft. The first wins; the second gets **204 without any `Set-Cookie`** (since `6662806`; it was 401 before), so it neither replaces nor clears the cookies the browser is receiving from the winner. The client treats both 204s the same way and retries its request. The grace **never issues a second token**, so it gives a thief nothing.
 
 ### Step 4: the end
 
@@ -164,7 +164,7 @@ Two tabs can refresh at the same moment with the same token. That isn't theft. T
 | Request with a valid access token | Works                                                               |
 | Login                           | Works, without a refresh token: the session ends with the access token |
 | Refresh                         | 503, and the cookies are kept so the client can retry                 |
-| Logout                          | Cookies cleared, but the session isn't revoked on the server          |
+| Logout                          | Cookies cleared, then **503 `SESSION_REVOCATION_UNAVAILABLE`**: the session isn't revoked on the server, and the answer says so (since `6662806`) |
 
 ---
 
@@ -219,11 +219,11 @@ The choice is also reversible: the rest of the code only knows the `RefreshToken
 | #  | Weakness                                             | Severity | When to act                        |
 | -- | ---------------------------------------------------- | -------- | ---------------------------------- |
 | 1  | A lost response becomes a false theft                | Medium   | Before the client uses refresh     |
-| 2  | A race and a finished session look the same          | Medium   | Before the client uses refresh     |
+| 2  | ~~A race and a finished session look the same~~      | Fixed    | `6662806`: the race gets 204       |
 | 3  | `revokeAllForUser` is never called                   | Medium   | With password change / user disabling |
 | 4  | The theft event has no listener                      | Low      | LOG-01                             |
 | 5  | A user's family set can grow without limit           | Low      | Any time, small fix                |
-| 6  | Logout during an outage doesn't revoke               | Low      | Accept, or correct the comment     |
+| 6  | Logout during an outage doesn't revoke               | Low      | `6662806`: now reported as a 503   |
 | 7  | The session is tied to the email                     | Low      | Before emails can be changed       |
 | 8  | Production Redis settings aren't documented          | Low      | Before production                  |
 
@@ -244,7 +244,7 @@ The result is safe, but annoying for users, and false alerts teach people to ign
 
 Both return 401 with the code `SESSION_EXPIRED` and "Your session has ended". The only difference is whether cookies are cleared, and JavaScript can't see that. A client that trusts the code would show the login page to a user whose session is fine.
 
-**Fix:** give the race its own answer, for example `409` with `REFRESH_IN_PROGRESS`, meaning "retry your original request".
+**Fixed in `6662806`:** the race answers **204 without `Set-Cookie`**, like a success. A 409 was considered, but a 204 needs nothing special from the client: either way it retries the original request, with whatever cookies the browser now has.
 
 ### 3. `revokeAllForUser` is never called
 
@@ -262,7 +262,9 @@ Logout and theft remove a family from `user:<id>`, but a session that simply exp
 
 ### 6. Logout during a Redis outage doesn't revoke
 
-The user's cookies are cleared, but the family stays alive. The code comment says the session "ends by itself after the idle lifetime". That is true only if nobody else holds the token: a thief could keep refreshing until the 7-day limit.
+The user's cookies are cleared, but the family stays alive. The old code comment said the session "ends by itself after the idle lifetime". That is true only if nobody else holds the token: a thief could keep refreshing until the 7-day limit.
+
+**Changed in `6662806`:** the limit stays (nothing can be revoked without Redis), but logout no longer pretends. It answers **503 `SESSION_REVOCATION_UNAVAILABLE`** with a message about logout ("You are signed out on this device, but the server could not confirm…"), after clearing both cookies. Logout without a refresh cookie has nothing to revoke and still answers 200.
 
 ### 7. The session is tied to the email
 
@@ -367,7 +369,9 @@ AuthenticationController.refresh
     ├ activeUser                            user still exists, enabled, not locked?
     │  └ if not: RefreshTokenService.revoke
     └ JwtService.generateToken              new access token
- └ setSessionCookies  or  clearSessionCookies + 401
+ └ Renewed: setSessionCookies + 204
+   race:    204, no cookies
+   refused: clearSessionCookies + 401
 ```
 
 **Logout**
@@ -377,6 +381,7 @@ AuthenticationController.logout
  └ AuthenticationService.logout
     └ RefreshTokenService.revoke
        └ RefreshTokenStore.revokeFamilyOf   refresh-revoke-family.lua
+    └ Redis down: SessionRevocationUnavailableException  →  503 (cookies already cleared)
 ```
 
 ---
@@ -406,7 +411,7 @@ It was already the only class that knows cookie details, so the second cookie be
 **`AuthenticationService`**: `authenticate` now returns `IssuedTokens`; `refresh` and `logout` are new.
 - It used to return `AuthenticationResponseDTO`, a *response body* type carrying a secret. An internal type makes leaking it by accident harder.
 - `issueRefreshToken` catches the Redis failure so that login still works without a refresh token.
-- `logout` catches it too, so that a user can always sign out of the browser.
+- `logout` turns it into `SessionRevocationUnavailableException` (since `6662806`; it used to swallow it). The cookies are already cleared, so the user is signed out of the browser, and the 503 says the server couldn't confirm.
 - `refresh` does **not** catch it: without Redis nothing can be verified, so the client gets a 503.
 
 **`AuthenticationController`**: adds `/refresh`; login sets two cookies; logout now also ends the session on the server.
@@ -415,6 +420,7 @@ Logout receives the `HttpServletRequest` because it must read the refresh cookie
 **`BusinessErrorCodes`**: two new codes, for two different situations.
 - `SESSION_EXPIRED` (401): your session is over, sign in again.
 - `SESSION_STORE_UNAVAILABLE` (503): the server has a problem, try again later.
+- `SESSION_REVOCATION_UNAVAILABLE` (503, added in `6662806`): logout cleared the cookies but couldn't end the session on the server. Its own code, so a failed logout never reads like a failed renewal. `GlobalExceptionHandler` handles both 503s in one method.
 
 **`GlobalExceptionHandler`**: a handler for `SessionStoreUnavailableException`.
 The exception is also a `BusinessException`, which already has a handler, but Spring picks the most specific one. The dedicated handler logs the technical cause with an `errorId` and sends the client only that id.
@@ -687,5 +693,7 @@ The same action has a different verb at each level, because each level sees it d
 
 ## 13. Two small things to fix before committing
 
-- **Formatting:** `spotless:check` fails on `AuthenticationService` and `AuthCookieService` (import order and braces, typical of an IDE reformat). The behavior isn't affected. `./mvnw spotless:apply` in `assofin/` fixes it.
-- **Leftover field:** `AuthenticationResponseDTO.token` is never filled any more, now that login returns `IssuedTokens` internally. It can be removed.
+> **Both done in `6662806`.**
+
+- ~~**Formatting:** `spotless:check` fails on `AuthenticationService` and `AuthCookieService` (import order and braces, typical of an IDE reformat). The behavior isn't affected. `./mvnw spotless:apply` in `assofin/` fixes it.~~ Fixed.
+- ~~**Leftover field:** `AuthenticationResponseDTO.token` is never filled any more, now that login returns `IssuedTokens` internally. It can be removed.~~ Removed, from the Angular `AuthResponseDto` type too.

@@ -22,8 +22,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [BUG-04](#bug-04-a-security-principal-separate-from-the-jpa-entity) | A6 | `f62446b` | ✅ DONE |
 | [BUG-05](#bug-05-users-me-returns-plain-values) | A6 | `14c65e1` | ✅ DONE |
 | [SEC-09](#sec-09-jwt-hardening) | A6 | `01d61bd` | ✅ DONE |
+| [AUTH-01](#auth-01-refresh-tokens-with-rotation-in-redis) | A6 | `db3bf4e`, `6662806` | ✅ DONE (back end) |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1781,3 +1782,119 @@ The existing filter, cookie and login tests (BUG-04, BUG-05, HYG-01) still pass 
 ### What's next
 
 AUTH-01 (back end): short-lived access tokens, rotated refresh tokens stored hashed in Redis, `POST /auth/refresh`, and a logout that revokes them.
+
+---
+
+## AUTH-01: Refresh tokens with rotation, in Redis
+
+> Stage A6 of the back-end plan (section 8), the fourth step. Two commits: `db3bf4e` (2026-12-25, the mechanism: 33 files, +1513 / −28) and `6662806` (2026-12-26, the corrections: 10 files, +104 / −35). Full build: 303 tests pass (271 before AUTH-01, then 301, then 303), then the formatting check. Back end only: silent refresh in Angular is stage B5, and AUTH-02 will replace the token format.
+>
+> The mechanism is explained in depth, with diagrams and the Redis keys, in **`refresh token explained.md`**. This section explains the two commits.
+
+### The problem
+
+After SEC-09 a JWT was solid, but it lived **24 hours** and logout only deleted the browser's cookie. A copied token kept working all day, and nothing on the server could stop it. Making the JWT short (15 minutes) without anything else would log users out every 15 minutes.
+
+The usual answer is **two tokens**:
+
+| | Access token | Refresh token |
+|---|---|---|
+| What | The SEC-09 JWT | 256 random bits, Base64URL (opaque, not a JWT) |
+| Lifetime | 15 min | 8 h idle, 7 days maximum |
+| Sent to | Every endpoint (`Path=/`) | `/api/v1/auth` only (refresh and logout) |
+| Checked by | The JWT filter, **without Redis** | `POST /auth/refresh`, **in Redis** |
+| On the server | Nothing | Its SHA-256 hash only |
+
+### Commit 1 (`db3bf4e`), point by point
+
+#### 1. "Redis, auto-configured, in compose and in the tests"
+
+- `spring-boot-starter-data-redis` and nothing else: Boot builds the connection and a `StringRedisTemplate`. No `RedisConfig` class, which was the lesson of ARC-03.
+- `application.yml`: `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, **2 s timeouts** (an outage must fail fast, not hang a minute), Redis repositories off (unused, and otherwise Spring asks of every JPA repository whether it belongs to Redis).
+- `compose.yaml`: `redis:8.10.2-alpine` (exact version), `--requirepass`, `--appendonly yes` (sessions survive a restart), port on `127.0.0.1`, a healthcheck that reads the password from `REDISCLI_AUTH` instead of the command line.
+- Tests: the same image in `TestcontainersConfiguration`, through `@ServiceConnection(name = "redis")` on a `GenericContainer`. `LocalEnvironmentContractTest` checks that compose and tests use the same image and that Redis requires a password.
+
+#### 2. "One opaque token, hashed, in a family"
+
+- **Opaque** because a refresh token only needs to be recognized by this server: a random value means nothing to anybody else.
+- **Hashed** (SHA-256) because Redis is a second copy of the credentials: whoever reads Redis finds hashes, which can't be sent back. No salt is needed, because the token has full entropy (unlike a password).
+- **A family** is one login. Every token obtained by rotating it belongs to it; deleting the family key ends the session on all its tokens at once.
+
+#### 3. "Rotation is one Lua script"
+
+On each refresh the old token is marked *rotated* and a new one becomes *active*. Two requests could do that at the same time with the same token (two tabs). A Lua script runs in Redis **without any other command in between**, so the first marks the token rotated and the second sees "rotated": exactly one winner. This is the lesson of BUG-07 (validate-then-act must be one step).
+
+What the script answers:
+
+| Case | Meaning | Response |
+|---|---|---|
+| `ROTATED` | Active token, now spent | 204 + both new cookies |
+| `RACE` | Rotated 10 s ago or less: a second tab | **401** in `db3bf4e`, **204 without cookies** since `6662806` |
+| `REUSE` | Rotated more than 10 s ago: someone kept a copy | 401, **family ended**, WARN + `RefreshTokenReuseDetectedEvent` |
+| `UNKNOWN`, `REVOKED`, `EXPIRED` | Never existed or idle-expired, logged out, past 7 days | 401, both cookies cleared |
+
+A rotated token is kept until the session's absolute end: that is how a later reuse is recognized. (This history is what AUTH-02 removes.)
+
+#### 4. "Refresh reloads the user"
+
+After a successful rotation the user is loaded again from PostgreSQL. Disabled, locked, deleted, or an email now belonging to another id: the session is revoked and the answer is 401. **Limit, kept on purpose:** the check comes *after* the rotation, so a database failure at that moment spends the token. Doing it before would need one more Redis read; AUTH-02's signed token carries the email, so it fixes this for free.
+
+#### 5. "Cookies and endpoints"
+
+- `AuthCookieService` gets `createRefreshTokenCookie`, `createClearingRefreshCookie`, `extractRefreshToken`. `Secure`, `SameSite` and `Domain` come from the existing cookie settings, so the two cookies can't disagree. Name `__Secure-refresh_token` (not `__Host-`, which forces `Path=/`); `refresh_token` in dev.
+- `/auth/refresh` is in `PublicEndpoints`: it is called precisely when the access token has expired. The refresh cookie is its credential.
+- Login returns an internal `IssuedTokens` record (its `toString()` hides both values) instead of a response DTO carrying a secret.
+
+#### 6. "Redis down"
+
+| Action | Result |
+|---|---|
+| Request with a valid access token | Works: the filter never touches Redis |
+| Refresh | 503 `SESSION_STORE_UNAVAILABLE` with an `errorId`, no internal detail, cookies kept |
+| Login | Works with an **access token only**, error logged, any old refresh cookie cleared |
+| Logout | `db3bf4e`: 200 and an error log. **Since `6662806`: 503**, see below |
+
+### Commit 2 (`6662806`): the corrections
+
+Reviewing commit 1 found two answers a client would misread, plus two leftovers.
+
+#### 1. "The losing tab gets 204, not 401"
+
+With 401 `SESSION_EXPIRED`, the tab that lost the race looked exactly like a finished session. JavaScript can't read `Set-Cookie`, so it couldn't see that cookies were *not* cleared, and a client would show the login page to a user whose session was fine. Now the race answers **204 with no `Set-Cookie` and no body**. The browser keeps the cookies the winner is setting; the client retries its request as after any 204. Redis is not changed by the losing request.
+
+#### 2. "Logout is honest"
+
+When Redis couldn't confirm the revocation, logout answered 200 and only logged an error. The user believed the session was over, while a copied refresh token could keep renewing it until 7 days. Now:
+- both cookies are cleared **first**, as before;
+- `AuthenticationService.logout` turns the store failure into the new `SessionRevocationUnavailableException`;
+- the answer is **503 `SESSION_REVOCATION_UNAVAILABLE`**, with an `errorId` and a message about logout: "You are signed out on this device, but the server could not confirm that your session has ended. Please sign out again shortly." It is not the renewal message, so a failed logout never reads like a failed refresh.
+
+The clearing cookies survive the error response (Spring resets only the body buffer when an exception handler takes over, not the headers); a test proves it. `GlobalExceptionHandler` now handles both 503s in one method, using each exception's own code. A logout **without** a refresh cookie (no session, or one opened during an outage) has nothing to revoke and still answers 200.
+
+#### 3. "Leftovers"
+
+- `AuthenticationResponseDTO.token` was never filled any more. Checked first: nothing in the back end or the front end read it. Removed from the record and from the Angular `AuthResponseDto` type (`tsc` gives 0 errors before and after). The login body is just `{"message": "Login successful"}`.
+- Two files failed the formatting check: an IDE had reordered imports and split records over several lines after the first build. `spotless:apply` fixed them.
+- The `refresh()` Javadoc said the user was checked "first"; it now states the real order and the limit above.
+
+### Tests
+
+| Test class | What it proves |
+|---|---|
+| `RefreshTokenRotationTest` (9, real Redis, movable clock) | Rotation; race within 10 s keeps the session; reuse after 10 s ends it and publishes the event; logout with any token of the family; `revokeAllForUser` touches only that user; 7-day limit; unknown or blank tokens; **no raw token anywhere in Redis**; **16 concurrent refreshes, exactly one winner** |
+| `RefreshTokenFlowTest` (7, HTTP) | Login sets both cookies with the right attributes; refresh gives a new pair that works; **losing tab: 204, no cookies, winner's token still works**; no cookie: 401 and both cleared; logout revokes; a disabled user loses the session; **login body has no `token`** |
+| `RedisOutageTest` (5, its own context, Redis on a closed port) | Access token still works; refresh 503 without internal details; access-only login; **logout 503 `SESSION_REVOCATION_UNAVAILABLE` with both cookies cleared**; logout without a refresh cookie 200 |
+| `AuthCookieServiceTest` (+4), `RefreshTokenPropertiesTest` (5), `LocalEnvironmentContractTest` (+2) | Refresh cookie attributes in prod and dev; settings validation; compose contract |
+
+Mutation checks on commit 1: removing the "already rotated" check from the Lua script fails 3 tests; storing the raw token instead of its hash fails 8.
+
+### Decisions
+
+- **Opaque token for now, signed token next.** The opaque token is simple and safe, but recognizing a reuse means keeping every spent token until the session ends: storage grows with the number of refreshes. That is fine for one association and not for a starter kit, so AUTH-02 replaces it (decision record, section 9 of the review file). AUTH-01 stays a separate commit, a working version to compare with.
+- **Login doesn't fail when Redis is down.** Locking everyone out for a cache outage is worse than a session limited to 15 minutes.
+- **Logout reports what really happened**, even if that means a 503 after clearing the cookies.
+- **Step 8 waits.** `revokeAllForUser` is ready and tested; no feature changes a password or disables a user yet.
+
+### What's next
+
+AUTH-02: the refresh token becomes a signed JWT (same `JwtService`, its own `JWT_REFRESH_SECRET`) with a session id and a version, and Redis keeps **one record per session** instead of one per refresh. The user is checked before the rotation, and the refresh cookie gets the time left in the session instead of a new 7 days. Then SEC-06 and SEC-08.
