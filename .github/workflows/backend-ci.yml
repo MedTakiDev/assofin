@@ -94,6 +94,27 @@ jobs:
           ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0
           scan source --config /repo/assofin/osv-scanner.toml -L /repo/sbom/application.cdx.json
 
+  # OPS-01: the Dockerfile keeps building. Not published: that comes with OPS-03/OPS-04. Tests are
+  # not run again inside the image build; the build job above ran them.
+  docker-image:
+    name: Build the Docker image
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the back-end image
+        working-directory: assofin
+        run: docker build --tag assofin-backend:ci .
+
+      # Fails if the image would run as root.
+      - name: Check the image runs without privileges
+        run: test "$(docker image inspect --format '{{.Config.User}}' assofin-backend:ci)" = "10001:10001"
+
   secret-scan:
     name: Scan the git history for secrets
     runs-on: ubuntu-24.04

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.association.assofin.TestcontainersConfiguration;
+import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -26,6 +27,9 @@ class ApiDocsExposedTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private AuthCookieProperties accessCookie;
 
     @Test
     void openApiDocumentIsPublic() throws Exception {
@@ -50,6 +54,26 @@ class ApiDocsExposedTest {
                         .value(containsInAnyOrder("page", "size", "sort", "direction")))
                 .andExpect(jsonPath("$.paths['/roles'].get.parameters[?(@.required == true)]")
                         .isEmpty());
+    }
+
+    /** OPS-01: what the API is, which build, and how it is secured. */
+    @Test
+    void theDocumentNamesTheApiAndTheCookieThatSecuresIt() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Assofin API"))
+                .andExpect(jsonPath("$.info.version").value("0.0.1-SNAPSHOT"))
+                .andExpect(jsonPath("$.components.securitySchemes.accessTokenCookie.type")
+                        .value("apiKey"))
+                .andExpect(jsonPath("$.components.securitySchemes.accessTokenCookie.in")
+                        .value("cookie"))
+                .andExpect(jsonPath("$.components.securitySchemes.accessTokenCookie.name")
+                        .value(accessCookie.name()))
+                .andExpect(jsonPath("$.security[0].accessTokenCookie").exists())
+                // The public endpoints need nothing; the others inherit the cookie requirement.
+                .andExpect(jsonPath("$.paths['/auth/login'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/auth/refresh'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/roles'].get.security").doesNotExist());
     }
 
     @ParameterizedTest

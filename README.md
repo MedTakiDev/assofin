@@ -2,6 +2,22 @@
 
 Association financial management: a Spring Boot 4 / Java 21 API (`assofin/`) and an Angular 22 front end (`assofin-frontend/`).
 
+## Architecture
+
+```text
+Browser ── HTTPS ──> reverse proxy ──> Angular app (assofin-frontend/)
+                                  └──> /api/v1 ──> Spring Boot API (assofin/, port 8080)
+                                                     ├─ PostgreSQL: all business data (Flyway migrations)
+                                                     ├─ Redis: refresh-token sessions, login limits
+                                                     └─ SMTP: emails
+                    internal network ──> Actuator (port 8081): probes, metrics, Prometheus
+```
+
+- **Sign-in:** a short access token and a rotated refresh token, both in HttpOnly cookies; never in JavaScript. See `refresh token explained.md`.
+- **Authorization:** permissions (`role:read`, ...) granted to roles; every endpoint is denied unless it names one.
+- **Errors:** one format everywhere, RFC 9457 Problem Details, with a stable `code` and the request's `requestId`.
+- **Back-end layout:** `shared/` holds what every feature uses (security, errors, logging, persistence, mail) and never depends on a feature; each feature (`auth`, `user`, `role`, `permission`) has its `controller`, `service`, `repository`, `entity`, `dto` packages. `bootstrap/` seeds the database at startup. `ArchitectureTest` enforces this.
+
 ## Run the back end locally
 
 **Prerequisites:** Java 21 and Docker.
@@ -90,10 +106,46 @@ Production has no `.env`. The deployment platform injects these as real environm
 | `ADMIN_EMAIL` | First start only | `admin@example.org` |
 | `ADMIN_PASSWORD` | First start only | (secret, 12+ characters) |
 | `ADMIN_FIRSTNAME`, `ADMIN_LASTNAME` | No | `System`, `Administrator` |
+| `MANAGEMENT_PORT` | No, default `8081` | `8081` (Actuator; keep it off the public network) |
+| `DB_POOL_SIZE` | No, default `10` | `10` (per instance) |
 
 `ProductionProfileStartupTest` starts the application with exactly the required variables, so this table and the code can't drift apart.
 
 **Behind a reverse proxy**, set `SERVER_FORWARD_HEADERS_STRATEGY=native`. Login and refresh limits (SEC-06) count per client address, and without this setting every client has the proxy's address: one guesser would block everyone. Tomcat then takes the client address from `X-Forwarded-For`, trusting the header only from private addresses; if the proxy has a public one, list it in `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`. Never enable it without a proxy: clients could then choose their own address.
+
+## Deploy the back end
+
+```bash
+cd assofin
+docker build -t assofin-backend .
+docker run -d --name assofin -p 8080:8080 --env-file prod.env assofin-backend
+```
+
+- **The image** runs as an unprivileged user (uid 10001) on a Java 21 runtime, from base images pinned by digest. It holds no configuration: every setting comes from the environment (table above). CI builds it on every push; publishing it to a registry comes later (OPS-03, OPS-04).
+- **Ports:** publish only 8080, behind the reverse proxy that terminates HTTPS. Port 8081 (Actuator) is for the orchestrator and Prometheus on the internal network.
+- **Probes** (port 8081, no login):
+
+  | Path | Meaning | Use it for |
+  |---|---|---|
+  | `/actuator/health/liveness` | The process works | Restart when it fails |
+  | `/actuator/health/readiness` | It can serve: the database answers | Send traffic only when it passes; the image's `HEALTHCHECK` uses it |
+  | `/actuator/health` | Every component, Redis and mail included | Dashboards and alerts. Redis or mail being down shows here without stopping traffic: logins still work without Redis, and only some requests need mail |
+  | `/actuator/prometheus` | Metrics (JVM, HTTP, database pool) | Prometheus scraping |
+
+- **Stopping:** on SIGTERM the API stops taking requests and lets those in progress finish, for at most 20 seconds. Give it longer than that: `docker stop -t 30` (Docker's default is 10 s).
+- **Database pool:** 10 connections per instance by default, and a request waits at most 5 s for one. With several instances, check that their total stays under PostgreSQL's `max_connections`.
+
+## Add a feature
+
+Take `role/` as the model:
+
+1. **Package** `com.association.assofin.<feature>` with `controller`, `service`, `repository`, `entity`, `dto` (`request`, `response`) and `mapper`. A feature may use `shared/`; `shared/` never uses a feature.
+2. **Table:** a new Flyway migration `assofin/src/main/resources/db/migration/V<n>__<description>.sql`. Never edit one that has already run.
+3. **Permissions:** an enum implementing `PermissionDefinition` (`<feature>:create`, `<feature>:read`, ...) with a `Names` class of constants, and a `@Component` implementing `PermissionProvider` that returns them. At startup they are created in the database and granted to `ADMIN`.
+4. **Endpoints:** annotate each controller method with `@RequiresPermission(<Feature>Permissions.Names.READ)`. A method without it can only be reached when signed in, and nothing is public unless listed in `PublicEndpoints`.
+5. **Errors:** throw a `BusinessException` subclass (`ResourceNotFoundException`, `ResourceAlreadyExistsException`, `BusinessRuleException`) with a code from `BusinessErrorCodes`; the error format follows.
+6. **Audit:** for a security-relevant change, add an `AuditEvent` and call `AuditLogger` in the service.
+7. **Tests:** an integration test with Testcontainers next to the existing ones (`role/controller/RoleManagementTest`), and `./mvnw clean verify`.
 
 ## Logs
 
@@ -147,6 +199,7 @@ GitHub Actions runs `.github/workflows/backend-ci.yml` on every push and on pull
 |---|---|---|
 | Build and test | `./mvnw verify`: compile, build rules (Maven Enforcer), all tests (including the ArchUnit architecture rules) and the formatting check | `cd assofin && ./mvnw -B -ntp verify`; for a formatting failure, `./mvnw spotless:apply` |
 | Dependency scan | OSV-Scanner on the SBOM of the build | See the vulnerability id in the job log |
+| Docker image | Builds the back-end image and checks it doesn't run as root (not published) | `cd assofin && docker build -t assofin-backend .` |
 | Secret scan | gitleaks over the whole git history | `docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --config /repo/.gitleaks.toml --redact` |
 
 A failed build keeps its test reports as the `test-reports` artifact on the run's page.

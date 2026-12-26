@@ -27,6 +27,17 @@ spring:
     url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    # OPS-01: a request waits at most 5s for a connection, then fails (500) instead of piling up for
+    # Hikari's default 30s. 10 connections serve far more than 10 users: each is held only for a
+    # transaction. Raise DB_POOL_SIZE with the number of instances in mind (each has its own pool).
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 5000 # milliseconds: Hikari takes a plain number, not a duration
+
+  # OPS-01: on SIGTERM, stop accepting requests and let those in progress finish, for at most 20s.
+  # Keep the orchestrator's grace period longer (Docker's default 10s is too short: docker stop -t 30).
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   # Refresh tokens (AUTH-01). Boot's auto-configuration and StringRedisTemplate, no custom config
   # (ARC-03). Short timeouts: when Redis is down, /auth/refresh answers 503 in about 2s instead of
@@ -160,7 +171,36 @@ logging:
     correlation: "[%X{requestId:-}] [user=%X{userId:-}] "
 
 server:
+  shutdown: graceful # Boot's default since 3.4, pinned with the timeout above
   servlet:
     # The version lives here while there is a single API version. Moving it to the controllers
     # later (context-path /api, mappings /v1/...) keeps every URL unchanged.
     context-path: /api/v1
+
+# OPS-01: Actuator lives on its own port, never on the API's. Publish only the API port (8080) to
+# the outside; the management port is for the orchestrator, the container healthcheck and Prometheus
+# on the internal network. Its paths ignore the API's context path: http://host:8081/actuator/health.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness: the process works; /actuator/health/readiness: it can serve.
+      probes:
+        enabled: true
+      # Readiness needs the database only. Redis and mail are reported by /actuator/health but must
+      # not take the instance out of service: without Redis, logins still work (AUTH-01), and mail is
+      # only needed by some requests.
+      group:
+        readiness:
+          include: readinessState, db
+      show-components: always
+      show-details: never
+  info:
+    java:
+      enabled: true
+

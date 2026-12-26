@@ -1,0 +1,8 @@
+# Only what the image build needs is sent to Docker (OPS-01): sources, the build definition, the
+# Maven wrapper. Never local build output, IDE files, or a local .env.
+target/
+.idea/
+*.iml
+.vscode/
+.env
+*.log

@@ -16,6 +16,12 @@ spring:
         format_sql: true
 
 # SQL statements in the dev log only, through the logger rather than show-sql (which bypasses logging).
+# Health details (database, Redis and mail versions, disk space) locally only.
+management:
+  endpoint:
+    health:
+      show-details: always
+
 logging:
   level:
     org.hibernate.SQL: debug

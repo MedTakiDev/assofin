@@ -8,8 +8,10 @@ import com.association.assofin.shared.security.jwt.JwtAuthenticationFilter;
 import com.association.assofin.shared.security.permission.RequiresPermission;
 import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -56,7 +58,28 @@ public class SecurityConfig {
         return new AnnotationTemplateExpressionDefaults();
     }
 
+    /**
+     * Actuator (OPS-01), which runs only on the management port (application.yml). Checked first, and
+     * only for Actuator requests; everything else goes to {@link #securityFilterChain}. The endpoints
+     * Prometheus and the orchestrator need are open, because the port belongs to the internal
+     * network; any other endpoint is refused even if someone exposes more of them later.
+     */
     @Bean
+    @Order(1)
+    public SecurityFilterChain managementSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.securityMatcher(EndpointRequest.toAnyEndpoint())
+                .authorizeHttpRequests(
+                        req -> req.requestMatchers(EndpointRequest.to("health", "info", "metrics", "prometheus"))
+                                .permitAll()
+                                .anyRequest()
+                                .denyAll())
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(STATELESS));
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
