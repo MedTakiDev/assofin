@@ -32,8 +32,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-09](#fe-09-the-front-end-compiles-again) | B1 | `4eb0b1b` | ✅ DONE |
 | [FE-02](#fe-02-strict-typescript-and-template-checking) | B2 | `0e3452a` | ✅ DONE |
 | [FE-08](#fe-08-front-end-tooling-readme-and-accessibility-basics) | B2 | `52c543b` | ✅ DONE |
+| [FE-06](#fe-06-apiservice-interceptors-and-a-single-origin-in-development) | B2 | `7e563b3` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 → OPS-02. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2468,7 +2469,7 @@ The spec files show no new errors, only the two in the `permission-guard.spec.ts
 
 ### Found, left for later
 
-- **`ApiService` doesn't remove a trailing slash.** The pattern `/\/\$/` looks for a literal `/$`, so an API base ending in `/` gives a double slash. It belongs with FE-08, which reworks how the front end reaches the API.
+- **`ApiService` doesn't remove a trailing slash.** The pattern `/\/\$/` looks for a literal `/$`, so an API base ending in `/` gives a double slash. Fixed in FE-06 (`7e563b3`).
 - **Two files already failed Prettier** before this change; they weren't reformatted here.
 
 ### What's next
@@ -2544,3 +2545,78 @@ The inputs already had labels.
 ### What's next
 
 FE-06: the `ApiService` defects (including the trailing-slash pattern found in FE-02), and the dev-server proxy that gives the browser a single origin.
+
+---
+
+## FE-06: ApiService, interceptors and a single origin in development
+
+> Stage B2 of the plan (section 8), the third step. Done in `7e563b3` (2026-12-26): 16 files, +463 / −53 lines. Lint, formatting, types and build pass; 24 tests pass, 21 of them new. It unblocks SEC-07 (CSRF).
+
+### The problem
+
+Every API call goes through `ApiService`, and it had six defects:
+
+| Defect | Effect |
+|---|---|
+| The pattern meant to drop a trailing slash matched a literal `/$` | `http://host/` gave `http://host//api/v1` |
+| `api/v1` written inside the service | A second copy of the back end's context path, easy to miss when it changes |
+| No `patch()` | The role update (a PATCH) couldn't be called |
+| The configured timeout never used | A hanging server kept the user waiting forever |
+| `withCredentials: true` copied into every call | Easy to forget in a new method |
+| Environment values never checked | A typo showed up later as a strange failure on the first request |
+
+On top of that, in development the app (`localhost:4200`) and the API (`localhost:8080`) were two origins, unlike production. So development needed CORS, and CSRF protection (SEC-07) couldn't be designed for a setup that only existed locally.
+
+### The commit, point by point
+
+#### 1. "URLs built in one place"
+
+`joinApiUrl` joins the base and the path whatever slashes either side has. `API_PATH` (`/api/v1`) is the only place the front end spells the API's path. `NG_APP_API_BASE_URL` now holds only an **origin**, or nothing; `ApiService` also gets `patch()`.
+
+#### 2. "The configuration is checked when the app loads"
+
+| `NG_APP_API_BASE_URL` | Meaning |
+|---|---|
+| empty (default) | The API is on the app's own origin: the dev proxy, or the reverse proxy in production |
+| `https://api.example.org` | The API runs elsewhere; the app adds `/api/v1` |
+| `localhost:8080`, `http://host/api/v1`, ... | Refused at load, with a message naming the variable |
+
+The timeout must be a whole number of milliseconds. The prompt asked to refuse an empty base URL, but with the proxy, empty is the normal case.
+
+The check found a real problem straight away: the local `.env` held `localhost:8080/`, with no `http://`. The old code had turned that into a path on the app itself. The fix (leave the value empty) is the developer's to make.
+
+The environment is read only in the root `app.config.ts`. The first version read it inside `core/config`, so every test importing that file failed because of the developer's `.env`.
+
+#### 3. "Interceptors, in a deliberate order"
+
+| Order | Interceptor | Does |
+|---|---|---|
+| 1 | credentials | Sends the session cookies with API requests only, never to another site |
+| 2 | error | One message per failed request (unchanged, plus a 408 case) |
+| 3 | timeout | Abandons a slow API call: a 408 whose body is an `ApiProblem` with code `REQUEST_TIMEOUT` |
+
+Responses and errors travel back through interceptors in **reverse** order. If timeout came before error, as the prompt listed them, the error interceptor would never see the timeout and the user would get no message. The list lives in one place, `API_INTERCEPTORS`, which both the app and the tests use, so a wrong order fails a test.
+
+The 408 gets its own message ("The server took too long to answer"). Otherwise it would fall into "network error, check your connection", which isn't what happened.
+
+#### 4. "One origin in development, as in production"
+
+`npm start` now forwards every `/api` request to `localhost:8080` (`proxy.conf.json`). The browser only talks to `localhost:4200`: there are no cross-origin requests, and CORS no longer matters in development. That's what SEC-07 needed.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| 21 new tests | Configuration rules, what counts as an API request, URL joining, each `ApiService` method, both interceptors through the real list |
+| Interceptors in the wrong order (temporarily) | The timeout test fails |
+| A looser API-request match (temporarily) | The `/api/v10` test fails |
+| Proxy | A stand-in API on 8080 behind `ng serve`: the request arrived with its path, the cookie came back unchanged; both processes stopped afterwards |
+
+### Not done
+
+- **The full test run** still stops on the old `permission-guard.spec.ts` stub (stage B7); the new specs run on their own.
+- **Not checked in a browser** against the real back end: login through the proxy, and the timeout message.
+
+### What's next
+
+OPS-02: the front end's CI (lint, formatting, build, tests), the last step of stage B2.

@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 42 done · 4 partial · 10 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 43 done · 4 partial · 9 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -43,7 +43,7 @@
 | [SEC-04](#sec-04) | ✅ DONE | Commit `3417d4b`, with 31 cookie tests. |
 | [SEC-05](#sec-05) | ✅ DONE | Commit `0dc6d1f`, with 30 new tests. |
 | [SEC-06](#sec-06) | ✅ DONE | `25bb7ab`: failed logins limited per email and per address, requests to login and refresh per address, in Redis; 429 with `Retry-After` before the password check; same answer for unknown emails. Completes stage A6. |
-| [SEC-07](#sec-07) | ⬜ OPEN | Still open. Depends on the dev proxy from FE-06. |
+| [SEC-07](#sec-07) | ⬜ OPEN | Unblocked: the dev proxy exists (FE-06, `7e563b3`), so dev is same-origin like production. |
 | [SEC-08](#sec-08) | ✅ DONE | All three steps were already in the code (Phase 1, `a97068c`, `db3bf4e`); checked and closed 2026-12-26. The server's `--requirepass` was measured: hidden from `ps`, visible only in `docker inspect`, like every env var (accepted, commented in `compose.yaml`). |
 | [SEC-09](#sec-09) | ✅ DONE | `01d61bd`: key checked once at startup, `iss`/`aud` required, `jti`, 30s skew, identity-only claims, `Clock`. Refresh tokens in AUTH-01. |
 | [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`). Improvements done in `bbbeda6`: `AuditableEntity`, `Instant`, a `Clock`-backed time source, `createdBy`/`updatedBy`. |
@@ -80,7 +80,7 @@
 | [FE-03](#fe-03) | ⬜ OPEN | Still open. |
 | [FE-04](#fe-04) | ⬜ OPEN | Still open. |
 | [FE-05](#fe-05) | 🟡 PARTIAL | `register-request.dto.ts` is gone. The rest is open. |
-| [FE-06](#fe-06) | ⬜ OPEN | Still open. The dev proxy (step 5) unlocks SEC-07. |
+| [FE-06](#fe-06) | ✅ DONE | `7e563b3`: `joinApiUrl`, `patch()`, `API_PATH`, validated config, `API_INTERCEPTORS` (credentials → error → timeout), dev proxy (same origin). 21 new tests. |
 | [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
 | [FE-08](#fe-08) | ✅ DONE | `52c543b`: angular-eslint (a11y, `no-console`, `no-explicit-any`), Prettier scripts and a one-time format, husky + lint-staged, project README, focus after navigation, live login error. `test:ci` waits for the specs (B7). |
 | [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
@@ -775,7 +775,7 @@ Add abuse protection to the auth endpoints using the Redis instance already in t
 <a id="sec-07"></a>
 ### SEC-07 🟡 CSRF disabled with cookie-based auth
 
-> **⬜ OPEN** · Still open. Depends on the dev proxy from FE-06.
+> **⬜ OPEN** · Unblocked (2026-12-26): FE-06 (`7e563b3`) added the dev proxy, so `npm start` serves the app and `/api` on one origin, as production does.
 
 **Correction:**
 - Step 2: `/auth/register` is gone. Ignore CSRF for `/auth/login` only, and decide for `/auth/refresh` explicitly (it should require the token if the SPA can send it).
@@ -2190,7 +2190,7 @@ Fix the Angular auth state machine in src/app/core/auth/services/auth.service.ts
 >
 > **Probes** (deliberate mistakes, each removed afterwards): a possibly-null value used as a string → TS18047; `names[0]` into a `string` → TS2322; `$event.email.length` passed to `onLogin` → TS2559 (`strictTemplates`); `{{ mask }}` without the call → NG8109 and NG8117 as errors. **Specs:** `tsc -p tsconfig.spec.json` shows only the two errors already in the `permission-guard.spec.ts` stub (FE-09, for TST-01 in B7); `api-problem.spec.ts` passes.
 >
-> **Found, left for later:** `ApiService.apiUrl` strips a trailing slash with `/\/\$/`, which matches a literal `/$`, so `http://host/` gives `http://host//api/v1` (with [FE-08](#fe-08)). Prettier: `api.service.ts` and line 4 of `api-problem.ts` already failed before; not reformatted.
+> **Found, left for later:** `ApiService.apiUrl` strips a trailing slash with `/\/\$/`, which matches a literal `/$`, so `http://host/` gives `http://host//api/v1` (fixed in [FE-06](#fe-06), `7e563b3`). Prettier: `api.service.ts` and line 4 of `api-problem.ts` already failed before; not reformatted.
 
 **Where:** `assofin-frontend/tsconfig.json`.
 **Problem:** The Angular CLI default `"strict": true`, `strictTemplates`, `strictStandalone` and similar were removed, and `any` is used (`formatErrors(error: any)`). For a boilerplate this lowers the bar for every derived project.
@@ -2298,7 +2298,22 @@ Align frontend DTOs with the backend API and prevent future drift:
 <a id="fe-06"></a>
 ### FE-06 🟡 `ApiService` defects
 
-> **⬜ OPEN** · Still open. The dev proxy (step 5) unlocks SEC-07.
+> **✅ DONE** (2026-12-26) · Commit `7e563b3` (16 files, +463 / −53). `ng lint`, `prettier --check .`, `tsc` and `ng build` pass; the 5 specs that compile pass (**24 tests**, 21 new). Explained in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. URL building | ✅ `joinApiUrl(base, path)` strips slashes on both sides (`'roles'`, `'/roles'`, `'roles/'` alike); the broken `/\/\$/` is gone |
+> | 2. One source for the prefix | ✅ `API_PATH = '/api/v1'` in `core/config`, the only place it's spelled. `NG_APP_API_BASE_URL` is now an **origin or empty** (same origin, the default); `config.apiUrl` = origin + `API_PATH` |
+> | 3. `patch<T>()` | ✅ Added (role update is a PATCH) |
+> | 4. Interceptors | ✅ `credentialsInterceptor` (`withCredentials` on API requests only, never another site; `ApiOptions.withCredentials` removed, it was forced on every call) and `timeoutInterceptor` (`timeout(config.timeout)` on API requests; `TimeoutError` → `HttpErrorResponse` 408 with an `ApiProblem` body, code `REQUEST_TIMEOUT`, the one code made by the front end). One ordered list, `API_INTERCEPTORS`, used by `app.config.ts` and the tests. **Order changed from the prompt:** credentials → **error → timeout**, because errors travel back in reverse order and `errorInterceptor` must be outside `timeoutInterceptor` to see the 408. `errorInterceptor` gets a 408 case ("The server took too long to answer.") instead of falling into "network error" |
+> | 5. Dev proxy | ✅ `proxy.conf.json` (`/api` → `http://localhost:8080`), `proxyConfig` on `ng serve`. **Unblocks [SEC-07](#sec-07)** |
+> | 6. Config through the token, validated | ✅ `buildAppConfig` checks at load: base URL empty or an `http(s)` origin without path/query/hash; timeout a positive whole number of ms; messages name the variable. **Changed from the prompt:** an empty base URL is the normal case (proxy), not an error. The environment is read only in the root `app.config.ts`, so specs don't depend on a developer's `.env`; `providePrimeNG` takes the value directly (static configuration) |
+> | 7. Licence key is public | ✅ In `.env.example`, the README and `app.config.ts` |
+> | 8. Tests | ✅ `app.config.spec.ts` (rules, `isApiRequest`: `/api/v10` and another site's `/api/v1` are not the API), `api.service.spec.ts` (stub replaced: URL joining, every method, error body rethrown), `credentials-interceptor.spec.ts`, `timeout-interceptor.spec.ts` (through `API_INTERCEPTORS`: 408 reported, answer in time, non-API untouched) |
+>
+> **Mutation checks** (restored afterwards): timeout before error in `API_INTERCEPTORS` → the "error interceptor reports" test fails; `isApiRequest` as a bare prefix → the `/api/v10` test fails. **Proxy end to end:** a stand-in API on 8080 and `ng serve` on 4300: `GET /api/v1/users/me` arrived with its path, the `Set-Cookie` (`Path=/api/v1/auth`) came back unchanged, `/auth` served the app; both processes stopped afterwards (the dev server by its PID: killing `npx` had left it running).
+>
+> **Found:** the developer's local `.env` had `NG_APP_API_BASE_URL=localhost:8080/` (no scheme), which the old code turned into a path on the app itself; the new validation refuses it. The fix (`NG_APP_API_BASE_URL=` empty) is the developer's to make; Claude didn't edit `.env`. **Not done:** `test:ci` still fails on the `permission-guard.spec.ts` stub ([TST-01](#tst-01), B7); login through the proxy and the timeout toast not checked in a browser; bundle 525.6 kB (budget warning).
 
 **Where:** `core/services/api.service.ts`.
 **Problem:** The regex `/\/\$/` matches the literal string `"/$"`, not a trailing slash, so `http://host/` + `/api/v1` gives `//api/v1`. `API_VERSION` is hard-coded and duplicates the backend context path. There's no `patch` method (the backend role update is PATCH). `timeout` config is never applied. `withCredentials: true` is forced on every call (that's fine, but better handled by an interceptor). `APP_CONFIG_VALUE` is referenced directly in `app.config.ts`, which bypasses the DI token.
@@ -2854,7 +2869,7 @@ release rolls back by itself.
 | Step | Goal | Issues |
 |---|---|---|
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
-| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, [FE-06](#fe-06), CI for the front end ([OPS-02](#ops-02)) |
+| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, CI for the front end ([OPS-02](#ops-02)) |
 | B3 | CSRF, now that the proxy exists | [SEC-07](#sec-07) |
 | B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
