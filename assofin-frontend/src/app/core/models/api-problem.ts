@@ -13,7 +13,10 @@ export interface ApiProblem {
   detail: string;
   /** Request path. */
   instance?: string;
-  /** Stable code, e.g. 'BAD_CREDENTIALS', 'ENTITY_NOT_FOUND', 'VALIDATION_FAILED'. */
+  /**
+   * Stable code, e.g. 'BAD_CREDENTIALS', 'ENTITY_NOT_FOUND', 'VALIDATION_FAILED'. One code comes from
+   * the front end itself: 'REQUEST_TIMEOUT' (timeoutInterceptor).
+   */
   code: string;
   timestamp: string;
   /**

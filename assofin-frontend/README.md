@@ -7,22 +7,26 @@ The Angular 22 application of Assofin: standalone components, signals, PrimeNG 2
 **Prerequisites:** Node.js 22, and the back end running (root `README.md`, "Run the back end locally").
 
 ```bash
-cp .env.example .env   # then fill it in (below)
+cp .env.example .env   # the defaults work for local development
 npm ci
 npm start              # http://localhost:4200
 ```
 
 Sign in with the administrator created at the back end's first start (`ADMIN_EMAIL`, `ADMIN_PASSWORD`).
 
+**One origin, as in production.** `npm start` forwards every `/api` request to the back end on `http://localhost:8080` (`proxy.conf.json`). The browser only ever talks to `localhost:4200`, so there's no cross-origin request and no CORS in development, just as in production, where the reverse proxy serves the app and the API under one address. If your back end runs on another port, change `target` in `proxy.conf.json`.
+
 ## Environment variables
 
 `@ngx-env/builder` reads them from `.env` at build time, and only names starting with `NG_APP_`. They end up in the JavaScript sent to the browser: **never put a secret here**.
 
-| Variable                     | Meaning                                         | Example                 |
-| ---------------------------- | ----------------------------------------------- | ----------------------- |
-| `NG_APP_API_BASE_URL`        | Where the API is; the app adds `/api/v1`        | `http://localhost:8080` |
-| `NG_APP_API_TIMEOUT`         | Request timeout in milliseconds (default 30000) | `30000`                 |
-| `NG_APP_PRIMEUI_LICENSE_KEY` | PrimeNG licence key, if you have one            |                         |
+| Variable                     | Meaning                                                                                                                                                                                                                                 | Default |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `NG_APP_API_BASE_URL`        | Empty: the API is on the app's own origin (the proxy in development, the reverse proxy in production). Set it only when the API is elsewhere, to an origin such as `https://api.example.org`, never with a path: the app adds `/api/v1` | empty   |
+| `NG_APP_API_TIMEOUT`         | Milliseconds before an API call is abandoned; the user then sees "The server took too long to answer"                                                                                                                                   | `30000` |
+| `NG_APP_PRIMEUI_LICENSE_KEY` | PrimeNG licence key, if you have one. **Public, not a secret**: like every value here, it is readable in the browser                                                                                                                    | empty   |
+
+The values are checked when the app loads: a wrong one (`localhost:8080` without `http://`, a URL with a path, a timeout of `30s`) stops it with a message in the browser console naming the variable.
 
 ## Scripts
 
@@ -60,7 +64,7 @@ Take `features/auth/` as the model.
 
 1. **Folder** `src/app/features/<feature>/`: `<feature>.routes.ts` exporting its routes, `pages/` for routed components, `components/` for the rest. A feature may use `core/`; features don't import each other.
 2. **Route:** add it to the `children` of the protected route in `app.routes.ts`, lazily loaded, with `canMatch: [permissionGuard('<feature>')]`. Without the `<feature>:read` permission, the feature's code isn't even downloaded. The permissions come from the back end (root `README.md`, "Add a feature").
-3. **HTTP:** call the API through `ApiService` (base URL, `/api/v1`, cookies), never `HttpClient` directly. Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
+3. **HTTP:** call the API through `ApiService` (`get`, `post`, `put`, `patch`, `delete`, with a path such as `'roles/1'`), never `HttpClient` directly. The interceptors add the cookies and the timeout. Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
 4. **Errors:** the interceptor already shows a toast for most failures. Show a message on the page only where the user can act on it.
 5. **Components:** standalone, `inject()` for dependencies, signals for state. List in `imports` exactly what the template uses: a missing import can fail silently (FE-09).
 6. **Accessibility:** every input has a `<label for>`; a message that appears goes in an `aria-live` region; a decorative image gets `alt=""`. `npm run lint` checks the template rules.

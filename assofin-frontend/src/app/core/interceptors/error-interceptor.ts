@@ -61,6 +61,17 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           break;
 
         // ======================================================
+        // 408 Request Timeout (made by timeoutInterceptor)
+        // ======================================================
+        case 408:
+          notificationService.show({
+            severity: messageSeverity.warning,
+            summary: 'The server took too long to answer.',
+            detail: 'Please try again.',
+          });
+          break;
+
+        // ======================================================
         // 500 / 503
         // ======================================================
         case 500:
