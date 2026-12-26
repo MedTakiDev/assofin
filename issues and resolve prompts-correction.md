@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 41 done · 4 partial · 11 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 42 done · 4 partial · 10 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -82,7 +82,7 @@
 | [FE-05](#fe-05) | 🟡 PARTIAL | `register-request.dto.ts` is gone. The rest is open. |
 | [FE-06](#fe-06) | ⬜ OPEN | Still open. The dev proxy (step 5) unlocks SEC-07. |
 | [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
-| [FE-08](#fe-08) | ⬜ OPEN | Still open. One claim is out of date. |
+| [FE-08](#fe-08) | ✅ DONE | `52c543b`: angular-eslint (a11y, `no-console`, `no-explicit-any`), Prettier scripts and a one-time format, husky + lint-staged, project README, focus after navigation, live login error. `test:ci` waits for the specs (B7). |
 | [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
 | [AUTH-01](#auth-01) | ✅ DONE (back end) | `db3bf4e` + corrections `6662806`: rotated opaque refresh tokens in Redis, losing tab 204, honest logout 503. Silent refresh in Angular is stage B5; AUTH-02 replaces the token format. |
 | [AUTH-02](#auth-02) | ✅ DONE | `bd28e2b`: refresh token = signed, versioned JWT (own key); one Redis record per session (100 rotations: 1 record, 1 index entry); user checked before the rotation; cookie gets the time left. Small follow-ups listed in the sticker. |
@@ -2362,7 +2362,20 @@ Complete the auth boilerplate UI:
 <a id="fe-08"></a>
 ### FE-08 🟡 Frontend tooling and markup
 
-> **⬜ OPEN** · Still open. One claim is out of date.
+> **✅ DONE** (2026-12-26) · Commit `52c543b` (42 files, +2751 / −345, of which ~2580 in `package-lock.json` and most of the rest the one-time Prettier run). `ng lint`, `prettier --check .` and `ng build` pass. Explained in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. ESLint and scripts | ✅ `ng add angular-eslint@22` (22.9.0): `eslint.config.js` with `@eslint/js` recommended, typescript-eslint recommended + stylistic, Angular TS rules, `templateRecommended` + **`templateAccessibility`**; `no-console` and `@typescript-eslint/no-explicit-any` as errors; `lint` target in `angular.json`. The first run found **13 errors**, all fixed without behaviour change: unused imports and parameters (3 guards, interceptor), `<img>` without alt in `AuthLayout` (decorative → `alt=""`), empty interface in `env.d.ts` (kept with a justified one-line exception: declaration merging into `NodeJS.ProcessEnv`), and the 3 `console` calls, each with a targeted exception (two point at stage B6, which replaces them with the logger; `main.ts` is justified: nothing else can report a failed start). Scripts: `lint`, `format`, `format:check`, `test:ci` (`ng test --watch=false --coverage`, `@vitest/coverage-v8` 4.1.12 = the Vitest version) |
+> | 2. Undeclared dependencies | ✅ No change needed: every imported package is declared; `@primeicons/angular` is no longer imported |
+> | 3. Nested form | ✅ Already done in [FE-09](#fe-09) |
+> | 4. husky + lint-staged | ✅ `.husky/pre-commit` → `lint-staged` (from `package.json`): `eslint --fix` + `prettier --write` on `*.{ts,html}`, `prettier --write` on `*.{css,json,md}`. `prepare: cd .. && husky assofin-frontend/.husky` (the git root is the parent folder). Dry run with `--diff` on the FE-02 commit: passes, index untouched. **Not activated by Claude:** it sets `core.hooksPath` in the repository's git config; `npm run prepare` (or `npm ci`) turns it on |
+> | 5. README | ✅ `assofin-frontend/README.md` replaces the CLI text: run, environment variables (not secret: they reach the browser), scripts, the hook, structure, aliases, seven steps to add a feature, conventions |
+> | 6. Accessibility basics | ✅ Labels already present. **Focus:** pages render in `<main id="main-content" tabindex="-1">`; `App` focuses it after every navigation but the first. **Live error:** `LoginPage.errorMessage` now shown under the form in an always-present `aria-live="polite"` region (the gap noted in FE-09). Decorative login image: alt "avatar-1" → `""`. `<title>`: "Assofin" |
+>
+> **Also:** Prettier run once over the front end (32 files; only whitespace, quotes and line breaks: no CSS rule or code removed, checked), so `format:check` and OPS-02's CI can pass from the start.
+>
+> **Not done, found:** `test:ci` still fails on the `permission-guard.spec.ts` stub ([TST-01](#tst-01), B7), so no coverage report yet. A wrong password now shows the toast and the inline message, announced twice by a screen reader; left for [FE-03](#fe-03)/[FE-05](#fe-05) (B4), since it changes ERR-01's design. Focus and the inline error not checked in a browser. npm skipped one optional install script (`msgpackr-extract`, which has a JavaScript fallback).
 
 **Correction:** no file in `src/` imports `@primeicons/angular` any more, so step 2 applies only if it's imported again. It's still installed transitively. The nested `<form>` in `login-page.html` is still there.
 
@@ -2841,7 +2854,7 @@ release rolls back by itself.
 | Step | Goal | Issues |
 |---|---|---|
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
-| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, [FE-08](#fe-08), [FE-06](#fe-06), CI for the front end ([OPS-02](#ops-02)) |
+| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, [FE-06](#fe-06), CI for the front end ([OPS-02](#ops-02)) |
 | B3 | CSRF, now that the proxy exists | [SEC-07](#sec-07) |
 | B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |

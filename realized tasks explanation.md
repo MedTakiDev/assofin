@@ -31,8 +31,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [TST-01](#tst-01-end-to-end-journey-and-a-coverage-minimum) | A7 | `cb61425` | ✅ DONE (back end) |
 | [FE-09](#fe-09-the-front-end-compiles-again) | B1 | `4eb0b1b` | ✅ DONE |
 | [FE-02](#fe-02-strict-typescript-and-template-checking) | B2 | `0e3452a` | ✅ DONE |
+| [FE-08](#fe-08-front-end-tooling-readme-and-accessibility-basics) | B2 | `52c543b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 → FE-06 → OPS-02. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 → OPS-02. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2473,3 +2474,73 @@ The spec files show no new errors, only the two in the `permission-guard.spec.ts
 ### What's next
 
 FE-08: same-origin development, with the Angular dev server forwarding `/api` to the back end.
+
+---
+
+## FE-08: front-end tooling, README and accessibility basics
+
+> Stage B2 of the plan (section 8), the second step. Done in `52c543b` (2026-12-26): 42 files, +2751 / −345 lines. Most of the size is the lock file (new tools) and a one-time formatting pass. `ng lint`, `prettier --check .` and `ng build` pass.
+
+### The problem
+
+| Missing | Consequence |
+|---|---|
+| A linter | Unused code, `console` calls, `any`, and template accessibility mistakes went unnoticed |
+| Prettier scripts | Prettier was installed but nothing ran it, so 32 of the files had drifted |
+| A pre-commit check | Nothing stopped unformatted or unlinted code from being committed |
+| A README | The CLI's default text: nothing about this app |
+| Accessibility basics | After a navigation, focus stayed on the old link; the login error was never displayed |
+
+### The commit, point by point
+
+#### 1. "ESLint, with the rules that matter here"
+
+`ng add angular-eslint` set up ESLint with the recommended TypeScript and Angular rules, and the **template accessibility** rules (alternative text, labels, keyboard support). Two rules were made errors on purpose:
+- **`no-console`:** the browser console is not a log. Messages are lost, and they can expose data to whoever opens the developer tools.
+- **`no-explicit-any`:** `any` switches the type checker off.
+
+The first run found 13 problems, fixed without changing behaviour:
+
+| Found | Fix |
+|---|---|
+| Unused imports and parameters (guards, interceptor) | Removed |
+| A background image with no alternative text | `alt=""`: decorative, so screen readers skip it |
+| An empty interface in `env.d.ts` | Kept with a one-line exception: TypeScript needs an interface to extend `NodeJS.ProcessEnv` |
+| Three `console` calls | Each marked with an exception. Two are replaced by a logger in stage B6; the one in `main.ts` stays, because when the app fails to start nothing else can report it |
+
+So any **new** `console` call fails the lint.
+
+#### 2. "One formatting, then kept"
+
+Prettier was run once over the whole front end (32 files). Only whitespace, quotes and line breaks changed, and that was checked. New scripts: `format` and `format:check`. Without this one-time pass, the formatting check in the future front-end CI (OPS-02) would fail from day one.
+
+#### 3. "Checked before each commit"
+
+A git hook (husky) runs lint-staged before each commit. It fixes the **staged** front-end files with ESLint and Prettier, and stops the commit if a problem can't be fixed automatically. The git repository is the parent folder, so the hook is installed with `cd .. && husky assofin-frontend/.husky`.
+
+The hook is **not active yet**: husky has to set `core.hooksPath` in the repository's git config, which changes how every commit runs. That's for the developer to turn on: `npm run prepare`, or simply `npm ci`. `git commit --no-verify` skips it once.
+
+#### 4. "A README for this app"
+
+The front end's README now covers: running the app, the environment variables (and the warning that they end up in the browser, so they're never secrets), the scripts, the structure and path aliases, seven steps to add a feature (folder, lazy route behind `permissionGuard`, `ApiService`, errors, components, accessibility, tests), and the conventions (no token in JavaScript, no `console`, no `any`).
+
+#### 5. "Accessibility basics"
+
+| Change | Who it helps |
+|---|---|
+| Focus moves to the page's `<main>` after each navigation | Keyboard and screen-reader users start on the new page, not on the link they used |
+| The login error is shown under the form, in an `aria-live` region | Everyone sees why the login failed; screen readers announce it |
+| Decorative images get `alt=""` | Screen readers don't read "avatar-1" |
+| Browser tab title "Assofin" | Instead of "AssofinFrontend" |
+
+The inputs already had labels.
+
+### Not done, found
+
+- **`test:ci`** exists but fails on the old `permission-guard.spec.ts` stub, so there's no coverage report yet. TST-01's front-end part (stage B7) fixes the specs.
+- **A wrong password now shows two messages:** the toast (ERR-01's design) and the inline one, so a screen reader announces it twice. Choosing one belongs to the error-contract stage (B4).
+- **Not checked in a browser:** the focus move and the inline error. That needs the running stack.
+
+### What's next
+
+FE-06: the `ApiService` defects (including the trailing-slash pattern found in FE-02), and the dev-server proxy that gives the browser a single origin.
