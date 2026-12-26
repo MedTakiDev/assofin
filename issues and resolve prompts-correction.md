@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 33 done · 7 partial · 16 open · 2 obsolete · 1 deferred (updated 2026-12-26: AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 34 done · 7 partial · 15 open · 2 obsolete · 1 deferred (updated 2026-12-26: AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -85,7 +85,7 @@
 | [FE-08](#fe-08) | ⬜ OPEN | Still open. One claim is out of date. |
 | [FE-09](#fe-09) | ⬜ OPEN | **New. 🔴 The frontend does not compile.** Postponed to the start of stage B. |
 | [AUTH-01](#auth-01) | ✅ DONE (back end) | `db3bf4e` + corrections `6662806`: rotated opaque refresh tokens in Redis, losing tab 204, honest logout 503. Silent refresh in Angular is stage B5; AUTH-02 replaces the token format. |
-| [AUTH-02](#auth-02) | ⬜ OPEN | **New. Signed, versioned refresh token and one Redis record per session.** Starts once the AUTH-01 corrections are committed. |
+| [AUTH-02](#auth-02) | ✅ DONE | `bd28e2b`: refresh token = signed, versioned JWT (own key); one Redis record per session (100 rotations: 1 record, 1 index entry); user checked before the rotation; cookie gets the time left. Small follow-ups listed in the sticker. |
 | [OPS-02](#ops-02) | ⬜ OPEN | **New. CI for the front end.** Stage B2, needs FE-09 and FE-08. |
 | [OPS-03](#ops-03) | ⬜ OPEN | **New. CD for the back end.** Stage D, needs a target server. |
 | [OPS-04](#ops-04) | ⬜ OPEN | **New. CD for the front end.** Stage D, after OPS-03. |
@@ -2415,7 +2415,34 @@ Tests
 <a id="auth-02"></a>
 ### AUTH-02 🟡 Signed, versioned refresh token with one Redis record per session
 
-> **⬜ OPEN** · New (2026-12-25). Design agreed, see [section 9](#decision-tokens). Stage A6, back end only. **Prerequisite met:** the [AUTH-01](#auth-01) corrections are committed (`6662806`).
+> **✅ DONE** (2026-12-26) · `bd28e2b` (29 files, +1509 / −933). Design agreed in [section 9](#decision-tokens). Stage A6, back end only. Full build: **337 tests** pass (303 before), then the formatting check. Explained in `refresh token explained.md` (rewritten) and `realized tasks explanation.md`.
+>
+> **Before starting:** no real session existed (no target server; the only local Redis data is the container and volume of the Redis removed two months ago, left untouched), so no migration was needed.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. `JwtProperties`: refresh secret and audience | ✅ `refreshSecretKey` (env `JWT_REFRESH_SECRET`, `@NotBlank`) and `refreshAudience` (default `assofin-refresh`, must differ from `audience`). Startup fails if the key is missing, not Base64, under 256 bits or equal to the access key. `toString()` hides both keys. `application.yml`, `.env.example`, README (table and quick start), test settings, `ProductionProfileStartupTest` updated |
+> | 2. `JwtService`: generate and validate | ✅ Own key and parser, **no clock skew**, `typ: rt+jwt` and HS256 checked after the signature, every claim required, `version` an integer from 1 to 2^53 − 2, tokens over 4,096 characters refused before parsing. Returns an immutable `RefreshTokenClaims`. The two keys are never tried for each other |
+> | 3. One hash per session | ✅ `assofin:refresh:v2:session:<sid>`: `userId`, `version`, `currentHash`, `previousHash`, `rotatedAt` (ms), `absoluteExpiresAt` (s). TTL = idle limit capped by the end. Rewritten in place |
+> | 4. User list | ✅ Sorted set `assofin:refresh:v2:user:<id>`, score = absolute end. Login drops ended ids, adds the new one, keeps the key until the latest end. Rotation doesn't touch it; logout and reuse remove the id (an empty list is deleted); `revokeAllForUser` skips sessions already gone |
+> | 5. One rotation script, one reason per case | ✅ `refresh-rotate.lua` checks owner, end, version and hash and applies the answer table. `RotationResult.Reason`: `UNKNOWN`, `EXPIRED`, `RACE`, `REUSE`, `MISMATCH` |
+> | 6. Outage vs bug | ✅ Only connection failures and timeouts become `SessionStoreUnavailableException`; a script or type error surfaces as a 500 (tested). The timeout path was checked by a temporary experiment (Redis paused 3 s: 503 after 2002 ms), not by a permanent test |
+> | 7. Refresh order | ✅ Verify → load the user by email → sign the new tokens → rotate → send only the committed successor. A database failure leaves the token usable (tested). A signing failure would happen before Redis, by the order of the code (not tested) |
+> | 8. Login | ✅ End cut to whole seconds; the session is stored before the cookie is sent; never overwritten |
+> | 9. Logout | ✅ Only a valid token's `sid` is used, any version of the session; an invalid one revokes nothing (200); 503 kept when Redis can't confirm |
+> | 10. Cookie `Max-Age` | ✅ The time left in the session, rounded down (7 days minus 1 s after a login at `.700`) |
+> | 11. Remove the opaque-token code | ✅ Old rotation logic replaced; `refresh-revoke-family.lua` deleted, `refresh-revoke-session.lua` added |
+> | 12-22. Tests | ✅ `RefreshTokenRotationTest` (18), `JwtServiceTest` (+20), `RefreshTokenFlowTest` (+4), `RedisOutageTest` adapted: every row of the answer table, both sides of the 10 s limit, version 2 past the idle limit against version 5, 100 rotations, 16 concurrent refreshes, logout racing refresh, forged and swapped tokens, DB failure, legacy AUTH-01 set, no token or email in Redis. Mutation checks: old version as mismatch, grace boundary inclusive (each caught) |
+> | Documentation | ✅ `refresh token explained.md` rewritten for AUTH-02 |
+>
+> **Follow-ups found by the evaluation (2026-12-26), none blocking:**
+> 1. Comments: `JwtService` (line 26) still says the access `jti` is "for revocation in AUTH-01"; `RefreshTokenClaims` says "holding an instance means the values are genuine", but its constructor is public.
+> 2. A `VerifiedRefreshToken` type, created only by `verify()`, holding the claims and the raw token, so `rotate` can't receive two that don't belong together.
+> 3. A permanent timeout test (pause Redis longer than the 2 s timeout).
+> 4. If the application ever runs on several servers: read the time inside the scripts (Redis `TIME`), so clock drift can't move the 10 s grace or the end.
+> 5. Elsewhere: call `revokeAllForUser` with password change and user disabling; a listener for the reuse event (LOG-01); a cap on logins and sessions per user (SEC-06).
+>
+> **Configuration:** every environment needs `JWT_REFRESH_SECRET` (another `openssl rand -base64 32`). Changing it ends every session.
 >
 > **Notes from checking the prompt against the code (2026-12-26):**
 > - Keep the repo's names: refresh cookie path `/api/v1/auth`, keys under `assofin:refresh:v2:`.
@@ -2703,7 +2730,7 @@ release rolls back by itself.
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
-| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), then [AUTH-02](#auth-02), [SEC-06](#sec-06), [SEC-08](#sec-08) |
+| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, [SEC-06](#sec-06), [SEC-08](#sec-08) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.

@@ -23,8 +23,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [BUG-05](#bug-05-users-me-returns-plain-values) | A6 | `14c65e1` | ✅ DONE |
 | [SEC-09](#sec-09-jwt-hardening) | A6 | `01d61bd` | ✅ DONE |
 | [AUTH-01](#auth-01-refresh-tokens-with-rotation-in-redis) | A6 | `db3bf4e`, `6662806` | ✅ DONE (back end) |
+| [AUTH-02](#auth-02-signed-versioned-refresh-tokens-one-redis-record-per-session) | A6 | `bd28e2b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -1898,3 +1899,117 @@ Mutation checks on commit 1: removing the "already rotated" check from the Lua s
 ### What's next
 
 AUTH-02: the refresh token becomes a signed JWT (same `JwtService`, its own `JWT_REFRESH_SECRET`) with a session id and a version, and Redis keeps **one record per session** instead of one per refresh. The user is checked before the rotation, and the refresh cookie gets the time left in the session instead of a new 7 days. Then SEC-06 and SEC-08.
+
+---
+
+## AUTH-02: Signed, versioned refresh tokens, one Redis record per session
+
+> Stage A6 of the back-end plan (section 8), the fifth step. Done in `bd28e2b` (2026-12-26): 29 files, +1509 / −933 lines. Full build: 337 tests pass (303 before), then the formatting check. Back end only. The mechanism is described in full in **`refresh token explained.md`**, rewritten for this commit; this section explains the commit and the evaluation that followed it.
+
+### The problem
+
+AUTH-01 worked, but to recognize a stolen copy it kept **every spent refresh token** in Redis until its session ended. The records expire, so nothing leaks, but storage grows with the number of refreshes: 10,000 sessions with 100 refreshes each make about a million records. Fine for one association, not for a reusable starter kit. Two smaller defects came with it: a database failure during a refresh spent the token (the user was checked *after* the rotation), and every refresh gave the cookie a new 7 days.
+
+### The idea
+
+If the refresh token **proves by itself** that the server issued it, and which version it is, Redis only needs the current version. A validly signed version 2 arriving while the session is at version 5 can only be a copy. A forged or modified token fails its signature, so it can't end anyone's session. No history needed.
+
+### Before starting
+
+The prompt said to stop if real sessions existed. Checked: there is no target server, and the only Redis data on this machine is the container and volume of the Redis removed two months ago (never used by AUTH-01, left untouched). AUTH-01's compose service had never run. So no migration.
+
+### The commit, point by point
+
+#### 1. "A refresh token is a JWT of its own kind"
+
+- **Own key:** `JWT_REFRESH_SECRET`. Startup fails if it's missing, not Base64, under 256 bits, or **equal to the access key**: one leaked key must not compromise both kinds.
+- **Own audience** (`assofin-refresh`, must differ from `assofin-web`), **own header type** (`typ: rt+jwt`, RFC 8725 explicit typing), **HS256 only**.
+- **No clock tolerance**: the access token keeps 30 s, but the refresh token's `exp` is the session's hard end.
+- **Claims:** `sub` (email), `sid` (session), `version`, `jti`, `iss`, `aud`, `iat`, `exp`. Nothing is read from the token before its signature is verified; then every claim is required, and `version` must be an integer from 1 to 2^53 − 2 (Lua's numbers are exact up to 2^53, and the successor must be too). Tokens over 4,096 characters are refused before parsing.
+- `JwtService.validateRefreshToken` returns an immutable `RefreshTokenClaims`; `successor()` gives the next version with the same session and end.
+- **Why neither token works as the other:** the server picks the parser (the filter for access, the refresh flow for refresh), never the token. A swap fails on the signature first. Both swaps are tested.
+
+#### 2. "One record per session"
+
+```text
+assofin:refresh:v2:session:<sid>   userId, version, currentHash, previousHash, rotatedAt, absoluteExpiresAt
+assofin:refresh:v2:user:<id>       sorted set: session ids scored by their absolute end
+```
+
+- The record is **rewritten in place** at each rotation: current becomes previous, the new fingerprint becomes current. Exactly one previous fingerprint is kept, for the two-tab case.
+- **No token, no email** in Redis: SHA-256 fingerprints of the exact compact tokens, and an id for the owner.
+- **`v2` namespace:** AUTH-01 used a plain *set* at `assofin:refresh:user:<id>`. A sorted set under the same name would have hit old local data with a type error that looked like an outage. A test leaves an AUTH-01 set in place and logs in.
+- The user's index is pruned at each login and lives as long as the latest session. It never grants anything; it only serves "revoke all".
+- **Measured:** after 100 rotations, 1 session key, 6 fields, 1 index entry.
+
+#### 3. "One script decides, following the answer table"
+
+`refresh-rotate.lua` reads the record once and decides atomically:
+
+| Case | Answer |
+|---|---|
+| Invalid token (checked in Java, before Redis) | 401, Redis not read |
+| No record | 401, never recreated |
+| Other owner, other end, future version, right version with another fingerprint | 401 **without** ending the session (mismatch) |
+| Past the end | 401 |
+| Current version and fingerprint | Rotated: 204 with two new cookies |
+| Exact previous, less than 10 s after the rotation | 204 **without** cookies, nothing changed (not even the TTL) |
+| Previous after 10 s, or any older version | Session ended (reuse): 401, WARN, event |
+
+Why is a mismatch not a reuse? A mismatch can't come from a token the server delivered (only committed successors are delivered). Ending the session on one would let a strange request end a session a valid token still controls. The boundary of the grace is exact: 9.999 s is a race, 10 s is a reuse.
+
+#### 4. "The user is checked before the rotation"
+
+The refresh flow became: verify the JWT → load the user by the verified email → sign the new access and refresh tokens → rotate → send only what Redis confirmed. A database failure now stops the request **before** anything is spent: the token stays usable (tested with a user lookup that throws). A disabled, locked or deleted user has the session ended. The user's **id** is compared with the session's owner inside the script, so an email reassigned to another account can't take over a session.
+
+#### 5. "The cookie gets the time left"
+
+The absolute end is computed once at login, **cut to whole seconds** (JWT dates have none, and Redis compares the two exactly), and copied unchanged into every successor. The refresh cookie's `Max-Age` is the time left, rounded down: a login at `10:00:00.700` gets 7 days minus one second; a refresh on day six gets about one day. In AUTH-01 every refresh set a new 7 days.
+
+#### 6. "An outage is not a bug"
+
+AUTH-01 turned every Redis error into a 503, which also triggered the access-only login. Now only **connection failures and timeouts** do. A script error or a wrong key type is a defect: it becomes a 500 and is not hidden behind the fallback (tested by putting a string where the session hash should be).
+
+#### 7. "Logout trusts only a valid token"
+
+Logout verifies the refresh token first. Any genuine version of the session ends it. An invalid or expired one names nothing trustworthy: nothing is revoked and the answer is 200 (the cookies are cleared either way). When Redis can't confirm, AUTH-01's honest 503 stays.
+
+#### 8. "What was removed"
+
+The opaque-token logic, `refresh-revoke-family.lua` (replaced by `refresh-revoke-session.lua`), the email in Redis, and the history of spent tokens. The access token, the JWT filter, permissions, cookie names and time limits did not change.
+
+### Tests
+
+| Test class | What it proves |
+|---|---|
+| `RefreshTokenRotationTest` (18, real Redis, movable clock) | Each row of the answer table; both sides of the 10 s boundary; a version 2 older than the 8 h idle limit against version 5 ends only its session; mismatches leave the session alive; 100 rotations stay at one record; 16 concurrent refreshes have one winner and 15 races; logout racing refresh 25 times never brings a session back; login at a fraction of a second; index pruning and lifetime; AUTH-01 legacy set; no token, email or `jti` anywhere in Redis; wrong type is not an outage; DB failure leaves the token usable; disabled user loses the session |
+| `JwtServiceTest` (+20) | Refresh round trip and exact claims; `typ` and HS256; access ↔ refresh swaps refused; tampered, untyped, wrong-audience, oversized, garbage tokens; invalid versions (0, −1, 2^53, a string, 5.5); missing `sid`/`sub`/`jti`; no clock tolerance; startup refuses an equal or weak refresh key and an equal audience |
+| `RefreshTokenFlowTest` (+4) | Through HTTP: an access token can't refresh, a refresh token can't call the API, refresh works with a broken access cookie, a forged token naming a real session leaves it alive (refresh and logout) |
+| `RedisOutageTest` (adapted) | Uses a validly signed token, so the request really reaches Redis before the outage shows; an invalid token at logout revokes nothing |
+
+Mutation checks: making an older version a mismatch instead of a reuse, and making the grace boundary inclusive, each fail exactly the intended test.
+
+### The evaluation, after the commit
+
+The design was reviewed against the definition of done: constant storage per session, theft detection without history, no revocation from an untrusted token, existing behavior preserved, separate commits. All five hold.
+
+A **temporary experiment** checked the one outage path the permanent tests don't cover, a timeout: Redis was paused for 3 s, longer than the 2 s timeout. The rotation failed after 2,002 ms with a timeout, which became the 503 `SESSION_STORE_UNAVAILABLE`, as designed. In that run the timed-out rotation was not applied and a retry renewed normally; but if Redis did apply a rotation whose reply came too late, the client would keep a spent token and end up signing in again. That limit is documented; the experiment was deleted afterwards.
+
+**Follow-ups found, none blocking:**
+1. Two comments to correct (`JwtService` still links the access `jti` to AUTH-01; `RefreshTokenClaims` claims every instance is genuine, but its constructor is public).
+2. A `VerifiedRefreshToken` type, made only by `verify()`, so `rotate` can't be given claims and a token that don't belong together.
+3. A permanent timeout test.
+4. With several application servers: read the time inside the scripts (Redis `TIME`), so clock drift can't shift the grace window.
+5. Elsewhere: call `revokeAllForUser` when password change and user disabling exist; LOG-01 listens to the reuse event; SEC-06 limits logins and sessions.
+
+### Decisions
+
+- **Signed token instead of history.** The cost is a second secret, a JWT profile and a cookie of about 380 characters instead of 43 (far below the ~4 KB limit). Worth it for a starter kit; AUTH-01 would have been enough for one association.
+- **HS256 with a second key, not RS256.** One application signs and verifies; key pairs would only matter if other services had to verify tokens.
+- **Mismatch never ends a session**, reuse always does.
+- **No old-key support yet.** Changing `JWT_REFRESH_SECRET` ends every session; after a key leak that is the right response anyway.
+- **No migration code**, because no real session existed.
+
+### What's next
+
+SEC-06 (rate limiting, which will also reuse Redis) and SEC-08, to finish stage A6. Silent refresh in Angular comes in stage B5, following section 13 of `refresh token explained.md`.
