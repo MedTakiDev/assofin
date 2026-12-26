@@ -2,6 +2,7 @@ package com.association.assofin.auth.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -102,7 +103,9 @@ class AuthThrottleTest {
         login(ADMIN_EMAIL, ADMIN_PASSWORD, "192.0.2.11")
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"))
-                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                // No session cookie (the CSRF cookie, set on every response, is not one: SEC-07)
+                .andExpect(result -> assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE))
+                        .noneMatch(cookie -> cookie.contains("access_token") || cookie.contains("refresh_token")))
                 .andExpect(
                         result -> assertThat(Long.parseLong(result.getResponse().getHeader(HttpHeaders.RETRY_AFTER)))
                                 .isBetween(1L, 900L));
@@ -281,7 +284,7 @@ class AuthThrottleTest {
     }
 
     private ResultActions refresh(String address) throws Exception {
-        return mockMvc.perform(post("/auth/refresh").with(request -> {
+        return mockMvc.perform(post("/auth/refresh").with(csrf()).with(request -> {
             request.setRemoteAddr(address);
             return request;
         }));

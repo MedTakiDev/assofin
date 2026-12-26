@@ -1,5 +1,6 @@
 package com.association.assofin.shared.security;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -78,6 +79,6 @@ class PublicEndpointsSecurityTest {
 
     @Test
     void logoutStaysPublic() throws Exception {
-        mockMvc.perform(post("/auth/logout")).andExpect(status().isOk());
+        mockMvc.perform(post("/auth/logout").with(csrf())).andExpect(status().isOk());
     }
 }

@@ -1,11 +1,10 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { routes } from './app.routes';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeuix/themes/aura';
 import { APP_CONFIG, buildAppConfig } from '@core/config/app.config';
-import { API_INTERCEPTORS } from '@core/interceptors/api-interceptors';
+import { provideApiHttpClient } from '@core/interceptors/api-interceptors';
 import { MessageService } from 'primeng/api';
 
 // Read and checked once, when the app loads: a wrong NG_APP_* value stops the start with a message
@@ -21,8 +20,8 @@ export const appConfig: ApplicationConfig = {
     // 1. Core Engine
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
-    // 2. HTTP, through the interceptors in the order documented in API_INTERCEPTORS.
-    provideHttpClient(withInterceptors(API_INTERCEPTORS)),
+    // 2. HTTP: the interceptors in the order documented in API_INTERCEPTORS, and the CSRF header.
+    provideApiHttpClient(),
 
     // 3. The configuration. Elsewhere, read it through APP_CONFIG; providePrimeNG below is static
     //    configuration, so it takes the value directly.

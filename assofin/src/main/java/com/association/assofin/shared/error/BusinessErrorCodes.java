@@ -27,6 +27,11 @@ public enum BusinessErrorCodes {
     /** The refresh token is missing, expired, revoked or reused: sign in again (AUTH-01). */
     SESSION_EXPIRED(UNAUTHORIZED, "Session expired"),
     ACCESS_DENIED(FORBIDDEN, "Access denied"),
+    /**
+     * A state-changing request without a valid X-XSRF-TOKEN header (SEC-07). The front end sends
+     * it automatically; reloading the page gets a fresh token.
+     */
+    CSRF_TOKEN_INVALID(FORBIDDEN, "Missing or invalid CSRF token"),
     /** Too many login or refresh attempts; the response has a Retry-After header (SEC-06). */
     TOO_MANY_ATTEMPTS(TOO_MANY_REQUESTS, "Too many attempts"),
 

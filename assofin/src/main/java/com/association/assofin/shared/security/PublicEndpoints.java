@@ -10,7 +10,9 @@ public final class PublicEndpoints {
      * {@code /auth/refresh} is public because it is called exactly when the access token has expired:
      * the refresh cookie is its credential (AUTH-01).
      */
-    public static final String[] PATHS = {"/auth/login", "/auth/refresh", "/auth/logout"};
+    public static final String LOGIN = "/auth/login";
+
+    public static final String[] PATHS = {LOGIN, "/auth/refresh", "/auth/logout"};
 
     private static final Set<String> PATH_SET = Set.of(PATHS);
 

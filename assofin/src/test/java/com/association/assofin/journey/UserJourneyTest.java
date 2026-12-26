@@ -31,6 +31,9 @@ import org.springframework.test.context.ActiveProfiles;
  * browser never sends a {@code Secure} or {@code __Host-} cookie without TLS, and neither does this
  * client.
  *
+ * <p>Every POST carries the CSRF header the way the Angular app does (SEC-07), and one forged POST
+ * without it is refused.
+ *
  * <p>Not covered yet: "the administrator creates a user, who then signs in". No endpoint creates
  * users; the bootstrap administrator is the only account.
  */
@@ -57,8 +60,9 @@ class UserJourneyTest {
 
     @Test
     void theAdministratorSignsInWorksRenewsTheSessionAndSignsOut() throws Exception {
-        // Before signing in, nothing is reachable.
-        assertThat(get("/users/me").statusCode()).isEqualTo(401);
+        // Before signing in, nothing is reachable. That first response already brings the CSRF cookie.
+        HttpResponse<String> anonymous = get("/users/me");
+        assertThat(anonymous.statusCode()).isEqualTo(401);
 
         // 1. Sign in: two cookies, no token in the body.
         HttpResponse<String> login =
@@ -80,6 +84,27 @@ class UserJourneyTest {
         HttpResponse<String> me = get("/users/me");
         assertThat(me.statusCode()).isEqualTo(200);
         assertThat(me.body()).contains("\"email\":\"" + ADMIN_EMAIL + "\"", "\"role:create\"");
+
+        // SEC-07: the CSRF cookie came with the first responses, readable by the app (not HttpOnly),
+        // for the whole site (Path=/) so pages like /auth can read it.
+        assertThat(cookie("XSRF-TOKEN").isHttpOnly()).isFalse();
+        assertThat(cookie("XSRF-TOKEN").getPath()).isEqualTo("/");
+        assertThat(anonymous.headers().allValues("set-cookie"))
+                .filteredOn(header -> header.startsWith("XSRF-TOKEN="))
+                .singleElement()
+                .asString()
+                .contains("SameSite=Strict");
+
+        // A forged request: the browser sends the cookies, but another site can't read the token to
+        // put it in the header.
+        HttpResponse<String> forged = browser.send(
+                request("/roles")
+                        .header("Content-Type", "application/json")
+                        .POST(BodyPublishers.ofString("{\"name\":\"FORGED\",\"permissions\":[]}"))
+                        .build(),
+                BodyHandlers.ofString());
+        assertThat(forged.statusCode()).isEqualTo(403);
+        assertThat(forged.body()).contains("\"code\":\"CSRF_TOKEN_INVALID\"");
 
         HttpResponse<String> created = post("/roles", "{\"name\":\"TREASURER\",\"permissions\":[\"role:read\"]}");
         assertThat(created.statusCode()).isEqualTo(201);
@@ -106,6 +131,7 @@ class UserJourneyTest {
         HttpResponse<String> replay = browser.send(
                 request("/auth/refresh")
                         .header("Cookie", "refresh_token=" + refreshAtLogout)
+                        .header("X-XSRF-TOKEN", cookie("XSRF-TOKEN").getValue())
                         .POST(BodyPublishers.noBody())
                         .build(),
                 BodyHandlers.ofString());
@@ -130,13 +156,18 @@ class UserJourneyTest {
         return browser.send(request(path).GET().build(), BodyHandlers.ofString());
     }
 
+    /**
+     * A POST as the Angular app sends it: with the CSRF token copied from the XSRF-TOKEN cookie into
+     * the X-XSRF-TOKEN header, once the cookie exists (SEC-07; the first call, login, is exempt).
+     */
     private HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
-        return browser.send(
-                request(path)
-                        .header("Content-Type", "application/json")
-                        .POST(BodyPublishers.ofString(json))
-                        .build(),
-                BodyHandlers.ofString());
+        HttpRequest.Builder builder =
+                request(path).header("Content-Type", "application/json").POST(BodyPublishers.ofString(json));
+        cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .findFirst()
+                .ifPresent(token -> builder.header("X-XSRF-TOKEN", token.getValue()));
+        return browser.send(builder.build(), BodyHandlers.ofString());
     }
 
     private HttpRequest.Builder request(String path) {

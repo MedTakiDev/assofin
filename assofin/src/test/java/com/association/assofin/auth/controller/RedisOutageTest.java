@@ -2,6 +2,7 @@ package com.association.assofin.auth.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -92,8 +93,9 @@ class RedisOutageTest {
 
     @Test
     void refreshAnswers503WithoutInternalDetails() throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(
-                        post("/auth/refresh").cookie(new Cookie(refreshCookie.cookieName(), genuineRefreshToken())))
+        MockHttpServletResponse response = mockMvc.perform(post("/auth/refresh")
+                        .with(csrf())
+                        .cookie(new Cookie(refreshCookie.cookieName(), genuineRefreshToken())))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("SESSION_STORE_UNAVAILABLE"))
                 .andExpect(jsonPath("$.errorId").isNotEmpty())
@@ -124,8 +126,9 @@ class RedisOutageTest {
 
     @Test
     void logoutClearsTheCookiesButAnswers503BecauseTheRevocationIsUnconfirmed() throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(
-                        post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), genuineRefreshToken())))
+        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout")
+                        .with(csrf())
+                        .cookie(new Cookie(refreshCookie.cookieName(), genuineRefreshToken())))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("SESSION_REVOCATION_UNAVAILABLE"))
                 .andExpect(jsonPath("$.errorId").isNotEmpty())
@@ -143,7 +146,7 @@ class RedisOutageTest {
     @Test
     void logoutWithAnInvalidRefreshTokenTrustsNothingAndSucceeds() throws Exception {
         // AUTH-02: an invalid token names no session that could be revoked, so Redis isn't asked.
-        mockMvc.perform(post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), "not-a-jwt")))
+        mockMvc.perform(post("/auth/logout").with(csrf()).cookie(new Cookie(refreshCookie.cookieName(), "not-a-jwt")))
                 .andExpect(status().isOk());
     }
 
@@ -163,7 +166,7 @@ class RedisOutageTest {
     @Test
     void logoutWithoutARefreshCookieHasNothingToRevokeAndSucceeds() throws Exception {
         // An access-only session (opened while Redis was down) has no server-side session to end.
-        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout"))
+        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout").with(csrf()))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();

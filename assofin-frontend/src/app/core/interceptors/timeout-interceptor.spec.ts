@@ -1,17 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  HttpClient,
-  HttpErrorResponse,
-  provideHttpClient,
-  withInterceptors,
-} from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
 import { APP_CONFIG } from '@core/config/app.config';
 import { toApiProblem } from '@core/models/api-problem';
 import { NotificationService } from '@core/services/notification.service';
-import { API_INTERCEPTORS } from './api-interceptors';
+import { provideApiHttpClient } from './api-interceptors';
 import { REQUEST_TIMEOUT } from './timeout-interceptor';
 
 describe('timeoutInterceptor (FE-06)', () => {
@@ -24,8 +19,8 @@ describe('timeoutInterceptor (FE-06)', () => {
     show.mockClear();
     TestBed.configureTestingModule({
       providers: [
-        // The app's real list and order: errorInterceptor must come before timeoutInterceptor.
-        provideHttpClient(withInterceptors(API_INTERCEPTORS)),
+        // The app's real HTTP setup: errorInterceptor must come before timeoutInterceptor.
+        provideApiHttpClient(),
         provideHttpClientTesting(),
         {
           provide: APP_CONFIG,

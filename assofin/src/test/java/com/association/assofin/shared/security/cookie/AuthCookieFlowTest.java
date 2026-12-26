@@ -1,6 +1,7 @@
 package com.association.assofin.shared.security.cookie;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -93,7 +94,7 @@ class AuthCookieFlowTest {
 
     @Test
     void logoutClearsTheCookie() throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout"))
+        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout").with(csrf()))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();

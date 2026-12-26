@@ -3,6 +3,7 @@ package com.association.assofin.role.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,13 +56,17 @@ class RoleManagementTest {
     }
 
     private ResultActions create(String json) throws Exception {
-        return mockMvc.perform(
-                post("/roles").contentType(MediaType.APPLICATION_JSON).content(json));
+        return mockMvc.perform(post("/roles")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
     }
 
     private ResultActions patchRole(long id, String json) throws Exception {
-        return mockMvc.perform(
-                patch("/roles/{id}", id).contentType(MediaType.APPLICATION_JSON).content(json));
+        return mockMvc.perform(patch("/roles/{id}", id)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
     }
 
     private long createRole(String name, String permissionsJson) throws Exception {
@@ -184,10 +189,10 @@ class RoleManagementTest {
         void aRoleNobodyHoldsIsDeleted() throws Exception {
             long id = createRole(uniqueName(), "[\"role:read\"]"); // its grant goes with it
 
-            mockMvc.perform(delete("/roles/{id}", id)).andExpect(status().isNoContent());
+            mockMvc.perform(delete("/roles/{id}", id).with(csrf())).andExpect(status().isNoContent());
 
             assertThat(roleRepository.findById(id)).isEmpty();
-            mockMvc.perform(delete("/roles/{id}", id)).andExpect(status().isNotFound());
+            mockMvc.perform(delete("/roles/{id}", id).with(csrf())).andExpect(status().isNotFound());
         }
 
         @Test
@@ -200,7 +205,7 @@ class RoleManagementTest {
                     name.toLowerCase() + "@example.org",
                     id);
 
-            mockMvc.perform(delete("/roles/{id}", id))
+            mockMvc.perform(delete("/roles/{id}", id).with(csrf()))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("RESOURCE_IN_USE"))
                     .andExpect(jsonPath("$.detail")
@@ -211,7 +216,7 @@ class RoleManagementTest {
         @Test
         @WithMockUser(authorities = "role:update")
         void withoutRoleDeleteIs403() throws Exception {
-            mockMvc.perform(delete("/roles/{id}", 999_999)).andExpect(status().isForbidden());
+            mockMvc.perform(delete("/roles/{id}", 999_999).with(csrf())).andExpect(status().isForbidden());
         }
     }
 
@@ -231,7 +236,8 @@ class RoleManagementTest {
         @ParameterizedTest(name = "{0} cannot be deleted")
         @ValueSource(strings = {"ADMIN", "USER"})
         void cannotBeDeleted(String role) throws Exception {
-            mockMvc.perform(delete("/roles/{id}", idOf(SystemRole.valueOf(role))))
+            mockMvc.perform(delete("/roles/{id}", idOf(SystemRole.valueOf(role)))
+                            .with(csrf()))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("PROTECTED_RESOURCE"));
         }

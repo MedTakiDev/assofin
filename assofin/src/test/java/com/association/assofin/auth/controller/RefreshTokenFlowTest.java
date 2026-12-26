@@ -1,6 +1,7 @@
 package com.association.assofin.auth.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -131,7 +132,7 @@ class RefreshTokenFlowTest {
 
     @Test
     void refreshWithoutACookieIsRefusedAndClearsBothCookies() throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(post("/auth/refresh"))
+        MockHttpServletResponse response = mockMvc.perform(post("/auth/refresh").with(csrf()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("SESSION_EXPIRED"))
                 .andReturn()
@@ -148,7 +149,8 @@ class RefreshTokenFlowTest {
     void logoutRevokesTheSessionAndClearsBothCookies() throws Exception {
         Cookie refresh = login().getCookie(refreshCookie.cookieName());
 
-        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout").cookie(refresh))
+        MockHttpServletResponse response = mockMvc.perform(
+                        post("/auth/logout").with(csrf()).cookie(refresh))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();
@@ -204,7 +206,8 @@ class RefreshTokenFlowTest {
         Cookie refresh = login().getCookie(refreshCookie.cookieName());
         Cookie garbageAccess = new Cookie(accessCookie.name(), "an.expired.or-broken-access-token");
 
-        mockMvc.perform(post("/auth/refresh").cookie(refresh, garbageAccess)).andExpect(status().isNoContent());
+        mockMvc.perform(post("/auth/refresh").with(csrf()).cookie(refresh, garbageAccess))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -229,7 +232,7 @@ class RefreshTokenFlowTest {
                 .compact();
 
         refresh(new Cookie(refreshCookie.cookieName(), forged)).andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), forged)))
+        mockMvc.perform(post("/auth/logout").with(csrf()).cookie(new Cookie(refreshCookie.cookieName(), forged)))
                 .andExpect(status().isOk());
 
         // Neither the forged refresh nor the forged logout ended the real session.
@@ -237,7 +240,7 @@ class RefreshTokenFlowTest {
     }
 
     private ResultActions refresh(Cookie cookie) throws Exception {
-        return mockMvc.perform(post("/auth/refresh").cookie(cookie));
+        return mockMvc.perform(post("/auth/refresh").with(csrf()).cookie(cookie));
     }
 
     private MockHttpServletResponse login() throws Exception {

@@ -1,4 +1,10 @@
-import { HttpInterceptorFn } from '@angular/common/http';
+import {
+  HttpInterceptorFn,
+  provideHttpClient,
+  withInterceptors,
+  withXsrfConfiguration,
+} from '@angular/common/http';
+import { EnvironmentProviders } from '@angular/core';
 import { credentialsInterceptor } from './credentials-interceptor';
 import { errorInterceptor } from './error-interceptor';
 import { timeoutInterceptor } from './timeout-interceptor';
@@ -15,3 +21,20 @@ export const API_INTERCEPTORS: HttpInterceptorFn[] = [
   errorInterceptor,
   timeoutInterceptor,
 ];
+
+/**
+ * The CSRF double-submit cookie and header (SEC-07), the names the back end uses
+ * (CsrfCookieRepositoryFactory). Angular copies the cookie into the header on every POST, PUT,
+ * PATCH and DELETE to a relative or same-origin URL, never to another site. So the API must be on
+ * the app's origin (NG_APP_API_BASE_URL empty): see docs/adr/0001-csrf-with-cookie-jwt.md.
+ */
+export const XSRF_COOKIE = 'XSRF-TOKEN';
+export const XSRF_HEADER = 'X-XSRF-TOKEN';
+
+/** HttpClient as the app uses it: the interceptors above and the CSRF header. Tests use it too. */
+export function provideApiHttpClient(): EnvironmentProviders {
+  return provideHttpClient(
+    withInterceptors(API_INTERCEPTORS),
+    withXsrfConfiguration({ cookieName: XSRF_COOKIE, headerName: XSRF_HEADER }),
+  );
+}

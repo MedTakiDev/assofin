@@ -11,6 +11,7 @@ import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.permission.repository.PermissionRepository;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
+import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
@@ -64,6 +65,9 @@ class RoleQueryCountTest {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private AuthCookieProperties accessCookie;
 
     @BeforeEach
     void enoughRolesWithSeveralPermissions() {
@@ -134,7 +138,7 @@ class RoleQueryCountTest {
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
-                .getCookies()[0];
+                .getCookie(accessCookie.name());
 
         long withCookie = statementsOf(get("/roles").param("size", "20").cookie(token));
         long listOnly =

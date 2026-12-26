@@ -1,5 +1,6 @@
 package com.association.assofin.role.controller;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,7 +31,10 @@ class RoleErrorsTest {
 
     @Test
     void creatingARoleWithAnExistingNameReturns409() throws Exception {
-        mockMvc.perform(post("/roles").contentType(MediaType.APPLICATION_JSON).content("""
+        mockMvc.perform(post("/roles")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                                 {"name": "ADMIN", "permissions": []}
                                 """))
                 .andExpect(status().isConflict())
@@ -41,6 +45,7 @@ class RoleErrorsTest {
     @Test
     void updatingAMissingRoleReturns404() throws Exception {
         mockMvc.perform(patch("/roles/999999999")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name": "ANY", "permissions": []}
@@ -52,7 +57,10 @@ class RoleErrorsTest {
 
     @Test
     void grantingAnUnknownPermissionReturns404() throws Exception {
-        mockMvc.perform(post("/roles").contentType(MediaType.APPLICATION_JSON).content("""
+        mockMvc.perform(post("/roles")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                                 {"name": "BUG11_TEST", "permissions": ["no:such"]}
                                 """))
                 .andExpect(status().isNotFound())

@@ -22,7 +22,7 @@ Sign in with the administrator created at the back end's first start (`ADMIN_EMA
 
 | Variable                     | Meaning                                                                                                                                                                                                                                 | Default |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `NG_APP_API_BASE_URL`        | Empty: the API is on the app's own origin (the proxy in development, the reverse proxy in production). Set it only when the API is elsewhere, to an origin such as `https://api.example.org`, never with a path: the app adds `/api/v1` | empty   |
+| `NG_APP_API_BASE_URL`        | Empty: the API is on the app's own origin (the proxy in development, the reverse proxy in production). Set it only when the API is elsewhere, to an origin such as `https://api.example.org`, never with a path: the app adds `/api/v1`. Another origin breaks the CSRF header (see Conventions) | empty   |
 | `NG_APP_API_TIMEOUT`         | Milliseconds before an API call is abandoned; the user then sees "The server took too long to answer"                                                                                                                                   | `30000` |
 | `NG_APP_PRIMEUI_LICENSE_KEY` | PrimeNG licence key, if you have one. **Public, not a secret**: like every value here, it is readable in the browser                                                                                                                    | empty   |
 
@@ -75,5 +75,6 @@ Take `features/auth/` as the model.
 ## Conventions
 
 - **JavaScript never sees a sign-in token.** The API sets them in HttpOnly cookies; nothing stores one in `localStorage` or `sessionStorage`.
+- **CSRF header:** `provideApiHttpClient()` copies the `XSRF-TOKEN` cookie into an `X-XSRF-TOKEN` header on every POST, PUT, PATCH and DELETE. Angular does it only for same-origin requests, so keep `NG_APP_API_BASE_URL` empty: with another origin, those requests get 403 `CSRF_TOKEN_INVALID`. See `../docs/adr/0001-csrf-with-cookie-jwt.md`.
 - **No `console.*`:** ESLint fails on it. The last three calls are marked and get replaced by a logger in stage B6.
 - **No `any`; strict TypeScript and templates:** the build fails otherwise.

@@ -24,7 +24,8 @@ public record CorsProperties(
         @DefaultValue({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
         List<String> allowedMethods,
 
-        @DefaultValue({"Content-Type", "Accept", "X-Requested-With"})
+        // X-XSRF-TOKEN: the CSRF header (SEC-07), sent with every state-changing request.
+        @DefaultValue({"Content-Type", "Accept", "X-Requested-With", "X-XSRF-TOKEN"})
         List<String> allowedHeaders,
 
         @DefaultValue("X-Request-Id") List<String> exposedHeaders,

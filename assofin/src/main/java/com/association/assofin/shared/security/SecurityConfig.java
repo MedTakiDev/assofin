@@ -2,6 +2,8 @@ package com.association.assofin.shared.security;
 
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
+import com.association.assofin.shared.security.cookie.AuthCookieProperties;
+import com.association.assofin.shared.security.csrf.CsrfCookieRepositoryFactory;
 import com.association.assofin.shared.security.handlers.RestAccessDeniedHandler;
 import com.association.assofin.shared.security.handlers.RestAuthenticationEntryPoint;
 import com.association.assofin.shared.security.jwt.JwtAuthenticationFilter;
@@ -43,6 +45,7 @@ public class SecurityConfig {
 
     private final CorsProperties corsProperties;
     private final ApiDocsProperties apiDocsProperties;
+    private final AuthCookieProperties authCookieProperties;
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
 
@@ -83,7 +86,18 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(AbstractHttpConfigurer::disable)
+                // ---------------------------------------------------------
+                // CSRF (SEC-07): double-submit cookie for the single-page app. Every POST, PUT,
+                // PATCH and DELETE needs an X-XSRF-TOKEN header equal to the XSRF-TOKEN cookie,
+                // which another site can make the browser send but can't read. spa() also writes the
+                // cookie on every response (Spring Security 7.1), so the app has a token before its
+                // first POST; CsrfProtectionTest checks it. Only login is exempt: there is no session
+                // yet. Refresh and logout need the token like any other call.
+                // See docs/adr/0001-csrf-with-cookie-jwt.md.
+                // ---------------------------------------------------------
+                .csrf(csrf -> csrf.spa()
+                        .csrfTokenRepository(CsrfCookieRepositoryFactory.create(authCookieProperties))
+                        .ignoringRequestMatchers(PublicEndpoints.LOGIN))
                 .authorizeHttpRequests(req -> {
                     // Servlet error dispatch: without this, an error raised outside MVC (e.g. in a
                     // filter) is re-authorized and hidden behind a 401. This permits only the

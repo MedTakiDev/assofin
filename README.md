@@ -14,6 +14,7 @@ Browser ── HTTPS ──> reverse proxy ──> Angular app (assofin-frontend
 ```
 
 - **Sign-in:** a short access token and a rotated refresh token, both in HttpOnly cookies; never in JavaScript. See `refresh token explained.md`.
+- **CSRF:** every POST, PUT, PATCH and DELETE except login needs an `X-XSRF-TOKEN` header copied from the `XSRF-TOKEN` cookie; Angular sends it. So the app and the API must share one origin. See `docs/adr/0001-csrf-with-cookie-jwt.md`.
 - **Authorization:** permissions (`role:read`, ...) granted to roles; every endpoint is denied unless it names one.
 - **Errors:** one format everywhere, RFC 9457 Problem Details, with a stable `code` and the request's `requestId`.
 - **Back-end layout:** `shared/` holds what every feature uses (security, errors, logging, persistence, mail) and never depends on a feature; each feature (`auth`, `user`, `role`, `permission`) has its `controller`, `service`, `repository`, `entity`, `dto` packages. `bootstrap/` seeds the database at startup. `ArchitectureTest` enforces this.

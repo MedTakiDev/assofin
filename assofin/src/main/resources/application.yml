@@ -100,6 +100,12 @@ springdoc:
     enabled: ${application.security.expose-api-docs:false}
   swagger-ui:
     enabled: ${application.security.expose-api-docs:false}
+    # SEC-07: "Try it out" copies the XSRF-TOKEN cookie into the X-XSRF-TOKEN header, like the app.
+    # Sign in first through POST /auth/login (exempt from CSRF): the browser then has both cookies.
+    csrf:
+      enabled: true
+      cookie-name: XSRF-TOKEN
+      header-name: X-XSRF-TOKEN
 
 application:
   cors:

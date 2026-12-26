@@ -1,6 +1,7 @@
 package com.association.assofin.shared.security;
 
 import static org.hamcrest.Matchers.containsStringIgnoringCase;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -35,11 +36,14 @@ class CorsPolicyTest {
 
     @Test
     void preflightForTheHeadersTheFrontEndSendsIsAllowed() throws Exception {
-        mockMvc.perform(preflight("Content-Type"))
+        // X-XSRF-TOKEN: the CSRF header on every state-changing request (SEC-07).
+        mockMvc.perform(preflight("Content-Type, X-XSRF-TOKEN"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONT_END))
                 .andExpect(header().string(
                                 HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsStringIgnoringCase("Content-Type")))
+                .andExpect(header().string(
+                                HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsStringIgnoringCase("X-XSRF-TOKEN")))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
     }
 
@@ -52,7 +56,7 @@ class CorsPolicyTest {
 
     @Test
     void aCrossOriginResponseExposesOnlyTheRequestId() throws Exception {
-        mockMvc.perform(post("/auth/logout").header(HttpHeaders.ORIGIN, FRONT_END))
+        mockMvc.perform(post("/auth/logout").with(csrf()).header(HttpHeaders.ORIGIN, FRONT_END))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONT_END))
                 // LOG-01: the front end may quote X-Request-Id; nothing else is readable.
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "X-Request-Id"));

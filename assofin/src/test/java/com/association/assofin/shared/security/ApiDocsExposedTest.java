@@ -1,5 +1,6 @@
 package com.association.assofin.shared.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -74,6 +75,17 @@ class ApiDocsExposedTest {
                 .andExpect(jsonPath("$.paths['/auth/login'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/auth/refresh'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/roles'].get.security").doesNotExist());
+    }
+
+    /** SEC-07: Swagger UI sends the CSRF header itself, so "Try it out" works for POST, PATCH, DELETE. */
+    @Test
+    void swaggerUiSendsTheCsrfHeader() throws Exception {
+        String initializer = mockMvc.perform(get("/swagger-ui/swagger-initializer.js"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(initializer).contains("XSRF-TOKEN", "X-XSRF-TOKEN");
     }
 
     @ParameterizedTest

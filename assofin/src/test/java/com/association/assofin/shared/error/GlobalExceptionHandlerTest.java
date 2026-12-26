@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -113,6 +114,7 @@ class GlobalExceptionHandlerTest {
     @WithMockUser
     void validationErrorsAreAListOfFieldAndMessage() throws Exception {
         mockMvc.perform(post("/test-errors/body")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"\", \"email\": \"not-an-email\"}"))
                 .andExpect(status().isBadRequest())
@@ -241,6 +243,7 @@ class GlobalExceptionHandlerTest {
     @WithMockUser
     void malformedJsonReturns400WithoutParserDetails() throws Exception {
         mockMvc.perform(post("/test-errors/body")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": "))
                 .andExpect(status().isBadRequest())
@@ -253,6 +256,7 @@ class GlobalExceptionHandlerTest {
     @WithMockUser
     void unsupportedContentTypeReturns415() throws Exception {
         mockMvc.perform(post("/test-errors/body")
+                        .with(csrf())
                         .contentType(MediaType.TEXT_PLAIN)
                         .content("hello"))
                 .andExpect(status().isUnsupportedMediaType())
@@ -275,6 +279,7 @@ class GlobalExceptionHandlerTest {
     @WithMockUser
     void invalidBodyReturns400WithFieldErrorsAndNeverTheRejectedValue() throws Exception {
         mockMvc.perform(post("/test-errors/body")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"\", \"email\": \"" + SECRET + "\"}"))
                 .andExpect(status().isBadRequest())
