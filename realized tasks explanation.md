@@ -35,8 +35,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-06](#fe-06-apiservice-interceptors-and-a-single-origin-in-development) | B2 | `7e563b3` | ✅ DONE |
 | [OPS-02](#ops-02-front-end-ci) | B2 | `943be88` | ✅ DONE |
 | [SEC-07](#sec-07-csrf-protection-for-the-cookie-based-sign-in) | B3 | `0ec3be7` | ✅ DONE |
+| [FE-03](#fe-03-one-error-shape-one-place-one-message) | B4 | `da60ed9` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26); next is stage B4 (FE-03, FE-05). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2768,3 +2769,86 @@ Spring Security has a test helper, `csrf()`, that adds a valid token to a fake r
 
 - **Reacting to `CSRF_TOKEN_INVALID` in the app** (reload and retry) belongs to the error-handling work in stage B4 (FE-03).
 - **One line isn't covered by tests:** the cookie domain, set only when a domain is configured.
+
+---
+
+## FE-03: one error shape, one place, one message
+
+> Stage B4 of the plan (section 8), the first step. Done in `da60ed9` (2026-12-27): 15 files, +533 / −169 lines.
+
+### The problem
+
+When an API call failed, the app handled it in several places, and not consistently:
+
+| Where | What went wrong |
+|---|---|
+| `ApiService` | Threw only the response body, so the HTTP status was lost. A network failure became a made-up `{message}` object |
+| The error interceptor | Showed a toast, and the component showed its own too: a wrong password was announced twice |
+| The interceptor, on any 401 | Cleared the session, even at login, where a 401 just means a wrong password |
+| The texts | Hard-coded English sentences spread over several files |
+
+### The fix: one rule for every error
+
+| Step | Who | What |
+|---|---|---|
+| 1 | `errorInterceptor` | Turns every failed API call into an `ApiProblem`, the back end's Problem Details shape, and passes it to the caller |
+| 2 | `errorInterceptor` | Shows a toast only for what no screen can fix |
+| 3 | The caller | Shows the rest where it happened: next to a form field, or on the page |
+
+#### 1. "Callers always get the same shape"
+
+A caller now always receives an `ApiProblem` with a `status` and a `code`, whatever went wrong:
+
+- an error from the API keeps the API's own body;
+- no answer at all (network down) becomes status 0, code `NETWORK_ERROR`;
+- a body that isn't Problem Details (a proxy's HTML error page, say) becomes `UNKNOWN_ERROR`, keeping its status;
+- a 429 also carries the `Retry-After` seconds, so the message can say how long to wait.
+
+`ApiService` no longer touches errors at all. Its `console.error` went with it.
+
+#### 2. "A toast only where no screen can help"
+
+| Status | Toast | Why |
+|---|---|---|
+| 0, network | Yes | No screen can fix a lost connection |
+| 401 | Only if someone was signed in: "session expired" | The first visit, not signed in yet, also gets a 401, and that isn't news |
+| 403 | Yes; "reload the page" for an outdated CSRF token (SEC-07) | |
+| 408, 429 | Yes | Timeout and "too many attempts" |
+| 5xx | Yes, with "Reference: …", the request id the server log carries | The user can quote it to support |
+| 400, 404, 409, 422 | **No** | The screen shows them where they belong. A helper, `fieldErrors()`, maps validation errors onto form fields |
+
+#### 3. "Opting out: `SKIP_GLOBAL_ERROR`"
+
+A request can carry a flag that tells the interceptor: "I handle every error myself." It then shows no toast, and doesn't clear the session on a 401. Login sets it. The login page now shows every error once, in the message under the form that screen readers announce: a wrong password, too many attempts, or the server being down. This fixes the double announcement noted in FE-08.
+
+The flag lives in its own small file. Otherwise the interceptor and the login code would import each other in a circle.
+
+#### 4. "Every text in one table"
+
+The sentences the user sees are in one file, `core/errors/error-messages.ts`, keyed by the error's `code`. The API's `title`, written for developers, is never shown. FE-07 will turn these sentences into translation keys (Arabic, English, French) without touching anything else.
+
+#### 5. "A small fix from SEC-07"
+
+The front-end README failed the formatting check since the SEC-07 table edit, already committed, so CI would have gone red. It's reformatted, with a new "API errors" convention.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Front end | Lint, format check, 71 tests (40 before), build |
+| Each status code | The right toast, or none |
+| 401 | Signed in: cleared and announced. Anonymous: cleared silently |
+| `SKIP_GLOBAL_ERROR` | No toast and no session clear on 401; a 5xx still reaches the caller |
+| Login page, through the real interceptors | The flag is sent, one inline message, no toast |
+| Login without the flag | 3 tests fail |
+| A toast for every 4xx | 4 tests fail |
+| "Session expired" on an anonymous visit | 1 test fails |
+
+### A push problem, fixed
+
+The first push of this commit (`f3d1a14`) was missing the `core/errors/` folder, so the code on GitHub didn't build. It was replaced by the complete commit, `da60ed9`. The push could only overwrite that exact commit (`--force-with-lease`), and nothing was lost: the local commit held everything the first one had.
+
+### Not done
+
+- **Translation** of the texts: FE-07 (stage B6).
+- **Two `console.*` calls** remain (`main.ts`, `login-page.ts`), for stage B6.

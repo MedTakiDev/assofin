@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 45 done · 4 partial · 7 open · 2 obsolete · 1 deferred (updated 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 46 done · 4 partial · 6 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -77,7 +77,7 @@
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
 | [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
 | [FE-02](#fe-02) | ✅ DONE | `0e3452a`: `strict`, `noUncheckedIndexedAccess`, `strictTemplates`, `strictStandalone`, extended diagnostics as errors; no `any` left; `ApiProblem.requestId`. The code was already strict-clean; probes confirmed each flag. |
-| [FE-03](#fe-03) | ⬜ OPEN | Still open. |
+| [FE-03](#fe-03) | ✅ DONE | `da60ed9`: `errorInterceptor` rethrows an `ApiProblem` for every failure; toasts only for 0, 401 (when signed in), 403, 408, 429, 5xx; `SKIP_GLOBAL_ERROR` (login); one inline login message; texts keyed by code. 71 front-end tests. i18n of the texts in FE-07. |
 | [FE-04](#fe-04) | ⬜ OPEN | Still open. |
 | [FE-05](#fe-05) | 🟡 PARTIAL | `register-request.dto.ts` is gone. The rest is open. |
 | [FE-06](#fe-06) | ✅ DONE | `7e563b3`: `joinApiUrl`, `patch()`, `API_PATH`, validated config, `API_INTERCEPTORS` (credentials → error → timeout), dev proxy (same origin). 21 new tests. |
@@ -2226,7 +2226,22 @@ API errors with an ApiError interface matching the backend ProblemDetail (ERR-01
 <a id="fe-03"></a>
 ### FE-03 🟠 Error handling chain is broken
 
-> **⬜ OPEN** · Still open.
+> **✅ DONE** (2026-12-27) · Commit `da60ed9` (15 files, +533 / −169). Explained in `realized tasks explanation.md`. First step of stage B4. The issue text below predates ERR-01, FE-02 and FE-06: the `errorMessage` field and the string passed to `show` were already gone; the status loss, the double toast and the session clear on any 401 were not.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Error type | ✅ The existing `ApiProblem` kept instead of a new `ApiError`: it already matches the back end's Problem Details (with `requestId`, not `traceId`). Added: `retryAfterSeconds` (from `Retry-After`), front-end codes `NETWORK_ERROR` (status 0) and `UNKNOWN_ERROR` (a body that isn't Problem Details), `problemFrom()`, `fieldErrors()` (field → first message, object-level rules apart) |
+> | 2. One conversion | ✅ `errorInterceptor` rethrows `problemFrom(error)`: callers never see an `HttpErrorResponse`. `ApiService` lost `catchError`/`formatErrors` (and its `console.error`). Non-API requests pass through untouched |
+> | 3. Global toasts and `SKIP_GLOBAL_ERROR` | ✅ Toast for 0, 403 (`CSRF_TOKEN_INVALID`: "reload the page"), 408, 429 and 5xx (with `Reference: <requestId>`). **401:** session cleared, "session expired" shown only if someone was signed in (the anonymous `checkSession` 401 stays silent). 400/404/409/422 left to the caller. `SKIP_GLOBAL_ERROR` in its own file `core/errors/skip-global-error.ts` (no import cycle interceptor → AuthService → repository); `AuthRepository.login` sets it |
+> | 4. Login page | ✅ Every error, wrong password or server down, shown once in the `aria-live` message; the toast and `NotificationService` removed. **Fixes the double announcement noted in FE-08** |
+> | 5. i18n keys | 🟡 Half: every user-facing error text in `core/errors/error-messages.ts`, keyed by `code` (`userMessage()`, `supportReference()`); the API's `title` is never shown. Translation itself is [FE-07](#fe-07) (B6) |
+> | 6. Tests | ✅ `error-interceptor.spec.ts` (21): caller's shape, network, unknown body, Retry-After, each toast status, 5xx reference, title never shown, 400/404/409/422 silent, 401 signed-in vs anonymous, `SKIP_GLOBAL_ERROR` on 401 and 5xx, non-API requests. `error-messages.spec.ts`, `problemFrom`/`fieldErrors` in `api-problem.spec.ts`, `login-page.spec.ts` through the real interceptors (skip token sent, inline message, no toast) |
+>
+> **Also:** `assofin-frontend/README.md` failed `format:check` since SEC-07's table edit (already committed): reformatted, and an "API errors" convention added. Two `console.*` calls remain (`main.ts`, `login-page.ts`) for B6.
+>
+> **Verified:** front end lint, format check, **71 tests** (40 before), build (bundle 528 kB, budget warning as before). **Mutations,** each reverted: login without the skip token → 3 tests fail; a toast for every 4xx → 4 fail; "session expired" on an anonymous 401 → 1 fails.
+>
+> **Push note:** a first push (`f3d1a14`) lacked `core/errors/` and didn't build on GitHub; replaced by `da60ed9` with `--force-with-lease` (2026-12-27).
 
 **Correction:** the backend field is still `errorMessage`, and `ApiService.formatErrors` still strips the status. `login-page.ts` still passes a string to `notificationService.show`. Step 1 depends on the contract from [ERR-01](#err-01).
 
@@ -2902,7 +2917,7 @@ release rolls back by itself.
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
-| B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |
+| B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, [FE-05](#fe-05) |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
 | B6 | Application shell | [FE-07](#fe-07), [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
 | B7 | Tested | [TST-01](#tst-01) (front end), the front-end image from [OPS-01](#ops-01) |
