@@ -1,5 +1,6 @@
 package com.association.assofin.shared.error;
 
+import com.association.assofin.shared.logging.RequestCorrelationFilter;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
 
@@ -26,7 +28,8 @@ import org.springframework.stereotype.Component;
  *   "instance": "/api/v1/roles/5",              // the request path
  *   "code": "ENTITY_NOT_FOUND",                 // stable: clients branch and translate on it
  *   "timestamp": "2026-12-23T21:00:00.123456Z",
- *   "errorId": "...",                           // 5xx only, the same value as in the server log
+ *   "requestId": "...",                         // LOG-01: the X-Request-Id of this request, in every error
+ *   "errorId": "...",                           // 5xx only, the same value as requestId (kept for clients)
  *   "errors": [{"field": "email", "message": "must be a well-formed email address"}]  // validation only
  * }
  * </pre>
@@ -38,6 +41,7 @@ public class ProblemDetails {
     public static final String CODE = "code";
     public static final String TIMESTAMP = "timestamp";
     public static final String ERROR_ID = "errorId";
+    public static final String REQUEST_ID = "requestId";
     public static final String ERRORS = "errors";
 
     /** RFC 9457's default: the problem has no extra semantics beyond its status (we use {@code code}). */
@@ -61,6 +65,10 @@ public class ProblemDetails {
         }
         problem.setProperty(CODE, code.name());
         problem.setProperty(TIMESTAMP, Instant.now(clock).toString());
+        String requestId = MDC.get(RequestCorrelationFilter.REQUEST_ID);
+        if (requestId != null) {
+            problem.setProperty(REQUEST_ID, requestId);
+        }
         return problem;
     }
 

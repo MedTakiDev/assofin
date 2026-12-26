@@ -346,7 +346,8 @@ class GlobalExceptionHandlerTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString()
-                .replaceAll("\"timestamp\":\"[^\"]*\"", "")
+                // Each response has its own time and request id (LOG-01).
+                .replaceAll("\"(timestamp|requestId)\":\"[^\"]*\"", "")
                 .replaceAll("\"instance\":\"[^\"]*\"", "");
     }
 

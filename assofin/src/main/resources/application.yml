@@ -149,6 +149,16 @@ application:
       firstname: ${ADMIN_FIRSTNAME:System}
       lastname: ${ADMIN_LASTNAME:Administrator}
 
+logging:
+  level:
+    root: INFO
+    com.association.assofin: INFO
+  pattern:
+    # LOG-01: every text line carries the request id and, once the caller is known, the user id
+    # (RequestCorrelationFilter, JwtAuthenticationFilter). Production writes JSON instead, where both
+    # are fields (application-prod.yml).
+    correlation: "[%X{requestId:-}] [user=%X{userId:-}] "
+
 server:
   servlet:
     # The version lives here while there is a single API version. Moving it to the controllers

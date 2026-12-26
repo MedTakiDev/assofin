@@ -1,6 +1,8 @@
 package com.association.assofin.shared.security.throttle;
 
 import com.association.assofin.shared.error.TooManyAttemptsException;
+import com.association.assofin.shared.logging.audit.AuditEvent;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -44,6 +46,7 @@ public class AuthThrottle {
 
     private final AuthThrottleStore store;
     private final AuthThrottleProperties limits;
+    private final AuditLogger audit;
 
     /** A login attempt counted in advance by {@link #beginLogin}; {@code counted} is false during an outage. */
     public record LoginAttempt(String emailId, String addressId, boolean counted) {}
@@ -58,7 +61,7 @@ public class AuthThrottle {
         Optional<Duration> wait =
                 guarded(() -> store.countRequest(addressId, limits.maxRequestsPerAddress(), limits.requestWindow()));
         if (wait != null && wait.isPresent()) {
-            log.info("Auth request refused: too many requests from one address");
+            audit.failure(AuditEvent.AUTH_THROTTLED).reason("TOO_MANY_REQUESTS").warn();
             throw new TooManyAttemptsException(wait.get());
         }
     }
@@ -83,7 +86,10 @@ public class AuthThrottle {
             return new LoginAttempt(emailId, addressId, false);
         }
         if (wait.isPresent()) {
-            log.info("Login refused: too many failed attempts for the email or the address");
+            audit.failure(AuditEvent.AUTH_THROTTLED)
+                    .email(email)
+                    .reason("TOO_MANY_FAILURES")
+                    .warn();
             throw new TooManyAttemptsException(wait.get());
         }
         return new LoginAttempt(emailId, addressId, true);

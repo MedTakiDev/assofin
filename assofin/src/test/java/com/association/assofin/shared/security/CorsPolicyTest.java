@@ -51,10 +51,11 @@ class CorsPolicyTest {
     }
 
     @Test
-    void aCrossOriginResponseExposesNoHeaders() throws Exception {
+    void aCrossOriginResponseExposesOnlyTheRequestId() throws Exception {
         mockMvc.perform(post("/auth/logout").header(HttpHeaders.ORIGIN, FRONT_END))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONT_END))
-                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS));
+                // LOG-01: the front end may quote X-Request-Id; nothing else is readable.
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "X-Request-Id"));
     }
 
     private static MockHttpServletRequestBuilder preflight(String requestedHeader) {

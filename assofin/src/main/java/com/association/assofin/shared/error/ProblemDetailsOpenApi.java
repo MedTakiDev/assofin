@@ -76,8 +76,11 @@ class ProblemDetailsOpenApi {
                                 .description("Stable error code: branch and translate on it, never on the text"))
                 .addProperty(ProblemDetails.TIMESTAMP, new StringSchema().format("date-time"))
                 .addProperty(
+                        ProblemDetails.REQUEST_ID,
+                        new StringSchema().description("The request's X-Request-Id: quote it to support"))
+                .addProperty(
                         ProblemDetails.ERROR_ID,
-                        new StringSchema().description("5xx only: the id of the matching server log entry"))
+                        new StringSchema().description("5xx only: the same value as requestId"))
                 .addProperty(
                         ProblemDetails.ERRORS,
                         new ArraySchema()

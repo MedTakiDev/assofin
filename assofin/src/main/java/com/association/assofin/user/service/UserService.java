@@ -3,6 +3,8 @@ package com.association.assofin.user.service;
 import com.association.assofin.role.service.RoleService;
 import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
+import com.association.assofin.shared.logging.audit.AuditEvent;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.user.dto.request.CreateUserRequestDTO;
 import com.association.assofin.user.dto.response.UserProfileResponseDTO;
 import com.association.assofin.user.entity.User;
@@ -20,6 +22,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final UserMapper userMapper;
+    private final AuditLogger audit;
 
     @Transactional
     public User saveUser(CreateUserRequestDTO request) {
@@ -36,7 +39,14 @@ public class UserService {
                 .role(userRole)
                 .enabled(request.enabled())
                 .build(); // createdDate is filled by JPA auditing
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        // The actor is the signed-in admin. Never the request: it holds the password.
+        audit.success(AuditEvent.USER_CREATED)
+                .target(saved.getId())
+                .with("role", userRole.getName())
+                .with("enabled", saved.isEnabled())
+                .info();
+        return saved;
     }
 
     @Transactional(readOnly = true)

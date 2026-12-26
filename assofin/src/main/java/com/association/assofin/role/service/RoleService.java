@@ -17,10 +17,13 @@ import com.association.assofin.role.repository.RoleRepository;
 import com.association.assofin.shared.error.BusinessRuleException;
 import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
+import com.association.assofin.shared.logging.audit.AuditEvent;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.shared.web.PageResponse;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +41,7 @@ public class RoleService {
     private final RoleRepository roleRepository;
     private final PermissionService permissionService;
     private final RoleMapper roleMapper;
+    private final AuditLogger audit;
 
     @Transactional(readOnly = true)
     public Role findByName(String name) {
@@ -84,7 +88,9 @@ public class RoleService {
         Role role = Role.named(request.name());
         role.replacePermissions(resolvePermissions(request.permissions()));
 
-        return roleMapper.toDto(roleRepository.save(role));
+        RoleResponseDTO created = roleMapper.toDto(roleRepository.save(role));
+        auditRole(AuditEvent.ROLE_CREATED, created);
+        return created;
     }
 
     @Transactional
@@ -114,7 +120,9 @@ public class RoleService {
             role.replacePermissions(target);
         }
 
-        return roleMapper.toDto(role); // managed entity, flushed at commit
+        RoleResponseDTO updated = roleMapper.toDto(role); // managed entity, flushed at commit
+        auditRole(AuditEvent.ROLE_UPDATED, updated);
+        return updated;
     }
 
     /**
@@ -135,6 +143,19 @@ public class RoleService {
                     "Role " + role.getName() + " is still assigned to " + holders + " user(s); reassign them first");
         }
         roleRepository.delete(role);
+        audit.success(AuditEvent.ROLE_DELETED)
+                .target(id)
+                .with("name", role.getName())
+                .info();
+    }
+
+    /** Written after the commit; the permissions as they are now, sorted so lines compare easily. */
+    private void auditRole(AuditEvent event, RoleResponseDTO role) {
+        audit.success(event)
+                .target(role.id())
+                .with("name", role.name())
+                .with("permissions", String.join(",", new TreeSet<>(role.permissions())))
+                .info();
     }
 
     private Role findWithPermissions(Long id) {

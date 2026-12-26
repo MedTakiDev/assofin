@@ -2,6 +2,7 @@ package com.association.assofin.shared.error;
 
 import static com.association.assofin.shared.error.BusinessErrorCodes.*;
 
+import com.association.assofin.shared.logging.RequestCorrelationFilter;
 import jakarta.mail.MessagingException;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
@@ -11,7 +12,6 @@ import jakarta.validation.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -103,7 +103,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({SessionStoreUnavailableException.class, SessionRevocationUnavailableException.class})
     public ResponseEntity<ProblemDetail> handleSessionStoreUnavailable(
             BusinessException exp, HttpServletRequest request) {
-        String errorId = UUID.randomUUID().toString();
+        String errorId = RequestCorrelationFilter.currentRequestId();
         log.error("{} [errorId={}]", exp.getCode().getDescription(), errorId, exp.getCause());
         return ResponseEntity.status(exp.getCode().getHttpStatus())
                 .body(problemDetails.serverError(exp.getCode(), errorId, exp.getMessage(), request.getRequestURI()));
@@ -183,7 +183,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({MessagingException.class, MailException.class})
     public ResponseEntity<ProblemDetail> handleMessaging(Exception exp, HttpServletRequest request) {
         // The SMTP message can contain the host, the account and the server reply: log it, never return it.
-        String errorId = UUID.randomUUID().toString();
+        String errorId = RequestCorrelationFilter.currentRequestId();
         log.error("Mail delivery failed [errorId={}]", errorId, exp);
         return ResponseEntity.status(MAIL_SERVICE_UNAVAILABLE.getHttpStatus())
                 .body(problemDetails.serverError(
@@ -274,7 +274,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem;
         if (statusCode.is5xxServerError()) {
             // e.g. HttpMessageNotWritableException, MissingPathVariableException: our bug, not the client's.
-            String errorId = UUID.randomUUID().toString();
+            String errorId = RequestCorrelationFilter.currentRequestId();
             log.error("Framework error [errorId={}]", errorId, ex);
             problem = problemDetails.serverError(SERVER_ERROR, errorId, "An unexpected error occurred", path(request));
             problem.setStatus(statusCode.value());
@@ -323,8 +323,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnexpected(Exception exp, HttpServletRequest request) {
-        // TODO(LOG-01): replace the local UUID with MDC.get("requestId").
-        String errorId = UUID.randomUUID().toString();
+        String errorId = RequestCorrelationFilter.currentRequestId();
         log.error("Unhandled exception [errorId={}]", errorId, exp);
         return ResponseEntity.status(SERVER_ERROR.getHttpStatus())
                 .body(problemDetails.serverError(

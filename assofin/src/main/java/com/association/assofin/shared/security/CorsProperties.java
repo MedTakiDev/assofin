@@ -12,8 +12,8 @@ import org.springframework.validation.annotation.Validated;
  * (env {@code CORS_ALLOWED_ORIGINS}, comma-separated).
  *
  * <p>Least privilege: only the headers the API really uses. The JWT travels in an HttpOnly cookie,
- * so no {@code Authorization} header is allowed or exposed. Exposed headers stay empty until
- * LOG-01 adds {@code X-Request-Id}.
+ * so no {@code Authorization} header is allowed or exposed. The only exposed header is
+ * {@code X-Request-Id} (LOG-01), so the front end can quote it.
  */
 @Validated
 @ConfigurationProperties(prefix = "application.cors")
@@ -27,7 +27,7 @@ public record CorsProperties(
         @DefaultValue({"Content-Type", "Accept", "X-Requested-With"})
         List<String> allowedHeaders,
 
-        @DefaultValue List<String> exposedHeaders,
+        @DefaultValue("X-Request-Id") List<String> exposedHeaders,
         @DefaultValue("3600") long maxAge) {
 
     public CorsProperties {

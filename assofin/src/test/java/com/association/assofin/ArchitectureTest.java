@@ -3,6 +3,7 @@ package com.association.assofin;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
@@ -12,6 +13,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.library.GeneralCodingRules;
 import jakarta.persistence.Entity;
 import java.util.Set;
 import org.springframework.data.repository.Repository;
@@ -188,4 +190,26 @@ class ArchitectureTest {
             .dependOnClassesThat()
             .haveFullyQualifiedName(Transactional.class.getName())
             .because("a transaction belongs to the service method that owns the work, not to the request");
+
+    // ---- Logging (LOG-01) -------------------------------------------------------------------------
+    // These read the bytecode, so they can't see a print that is commented out: the Checkstyle rule
+    // (config/checkstyle/checkstyle.xml) reads the source, comments included.
+
+    /** No standard output or error, no printStackTrace() (part of this rule): everything goes through SLF4J. */
+    @ArchTest
+    static final ArchRule noStandardStreams = GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
+
+    @ArchTest
+    static final ArchRule noJavaUtilLogging = GeneralCodingRules.NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING;
+
+    /** What Lombok's @Slf4j generates; a logger in an instance field or a public one is a mistake. */
+    @ArchTest
+    static final ArchRule loggersArePrivateStaticFinal = fields().that()
+            .haveRawType(org.slf4j.Logger.class)
+            .should()
+            .bePrivate()
+            .andShould()
+            .beStatic()
+            .andShould()
+            .beFinal();
 }

@@ -95,6 +95,13 @@ Production has no `.env`. The deployment platform injects these as real environm
 
 **Behind a reverse proxy**, set `SERVER_FORWARD_HEADERS_STRATEGY=native`. Login and refresh limits (SEC-06) count per client address, and without this setting every client has the proxy's address: one guesser would block everyone. Tomcat then takes the client address from `X-Forwarded-For`, trusting the header only from private addresses; if the proxy has a public one, list it in `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`. Never enable it without a proxy: clients could then choose their own address.
 
+## Logs
+
+- **Format:** readable text locally; one JSON object per line in production (`prod` profile, Elastic Common Schema), for a log aggregator.
+- **Request id:** every response has an `X-Request-Id` header (a valid one sent by the client is kept). Every log line of the request carries it, plus the user's id once signed in, and every error body has it as `requestId`. To investigate an error a user reports, search the logs for that id.
+- **Audit trail:** security events go to the logger named `AUDIT` (login success, failure and throttling, logout, access denied, stolen refresh token, user and role changes). Its fields are under `audit.` in the JSON. Emails are masked (`j***@domain.com`); passwords, tokens and request bodies are never logged. Route this logger to a store kept longer if your rules require it.
+- **Guardrails:** the build fails on a print to the standard streams or a `printStackTrace` call, even commented out (Checkstyle), and ArchitectureTest checks the same in the compiled code.
+
 ## Database migrations
 
 The schema is managed by **Flyway**, in every profile. The migrations are in `assofin/src/main/resources/db/migration` and run automatically at startup, in version order. Hibernate only validates (`ddl-auto: validate`): if the entities don't match the tables, the application stops at startup.

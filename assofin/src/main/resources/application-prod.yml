@@ -6,3 +6,12 @@
 application:
   security:
     expose-api-docs: false # Already the default, pinned so production cannot inherit another value.
+
+logging:
+  structured:
+    # LOG-01: one JSON object per line (Elastic Common Schema, built into Spring Boot), for a log
+    # aggregator. The request id, the user id and the audit fields are JSON fields.
+    format:
+      console: ecs
+  level:
+    org.hibernate.SQL: info # never SQL statements in production logs

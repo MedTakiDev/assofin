@@ -3,6 +3,8 @@ package com.association.assofin.bootstrap;
 import com.association.assofin.role.SystemRole;
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
+import com.association.assofin.shared.logging.audit.AuditEvent;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.validation.ConstraintViolation;
@@ -41,6 +43,7 @@ public class AdminUserInitializer implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final BootstrapAdminProperties adminProperties;
     private final Validator validator;
+    private final AuditLogger audit;
 
     @Override
     @Transactional
@@ -75,9 +78,13 @@ public class AdminUserInitializer implements ApplicationRunner {
                 .role(adminRole)
                 .enabled(true)
                 .build();
-        userRepository.save(admin);
+        userRepository.save(admin); // persisting a new entity gives it its id
 
-        log.info("Bootstrap admin created: {}", email);
+        // Written after the commit, with the email masked (LOG-01).
+        audit.success(AuditEvent.BOOTSTRAP_ADMIN_CREATED)
+                .target(admin.getId())
+                .email(email)
+                .info();
     }
 
     private void validateConfiguration() {

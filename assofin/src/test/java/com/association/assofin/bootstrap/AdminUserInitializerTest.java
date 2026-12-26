@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 
 import com.association.assofin.role.entity.Role;
 import com.association.assofin.role.repository.RoleRepository;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
 import jakarta.validation.Validation;
@@ -45,7 +46,8 @@ class AdminUserInitializerTest {
     }
 
     private AdminUserInitializer initializer(BootstrapAdminProperties properties) {
-        return new AdminUserInitializer(userRepository, roleRepository, passwordEncoder, properties, validator);
+        return new AdminUserInitializer(
+                userRepository, roleRepository, passwordEncoder, properties, validator, new AuditLogger());
     }
 
     private static BootstrapAdminProperties properties(String email, String password) {

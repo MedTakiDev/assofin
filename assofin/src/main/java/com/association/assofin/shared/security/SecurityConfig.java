@@ -107,7 +107,7 @@ public class SecurityConfig {
         // Allowed request headers. No Authorization: the JWT travels only in the HttpOnly cookie
         configuration.setAllowedHeaders(corsProperties.allowedHeaders());
 
-        // Response headers the front end may read (empty until LOG-01 adds X-Request-Id)
+        // Response headers the front end may read: X-Request-Id (LOG-01)
         configuration.setExposedHeaders(corsProperties.exposedHeaders());
 
         // How long the browser may cache a preflight response (was configured but never applied)

@@ -19,6 +19,7 @@ spring:
 logging:
   level:
     org.hibernate.SQL: debug
+    com.association.assofin: debug
 
 application:
   security:

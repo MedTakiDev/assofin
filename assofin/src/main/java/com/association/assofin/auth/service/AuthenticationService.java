@@ -3,6 +3,8 @@ package com.association.assofin.auth.service;
 import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
 import com.association.assofin.shared.error.SessionRevocationUnavailableException;
 import com.association.assofin.shared.error.SessionStoreUnavailableException;
+import com.association.assofin.shared.logging.audit.AuditEvent;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.jwt.JwtService;
 import com.association.assofin.shared.security.jwt.RefreshTokenClaims;
@@ -40,6 +42,7 @@ public class AuthenticationService {
     private final RefreshTokenService refreshTokenService;
     private final UserDetailsService userDetailsService;
     private final AuthThrottle authThrottle;
+    private final AuditLogger audit;
 
     /** What {@link #refresh} gives back. */
     public sealed interface RefreshResult {
@@ -147,11 +150,21 @@ public class AuthenticationService {
         if (verified.isEmpty()) {
             return;
         }
+        RefreshTokenClaims claims = verified.get();
         try {
-            refreshTokenService.revoke(verified.get());
+            refreshTokenService.revoke(claims);
         } catch (SessionStoreUnavailableException e) {
+            audit.failure(AuditEvent.LOGOUT)
+                    .email(claims.email())
+                    .target(claims.sessionId())
+                    .reason("SESSION_STORE_UNAVAILABLE")
+                    .warn();
             throw new SessionRevocationUnavailableException(e.getCause());
         }
+        audit.success(AuditEvent.LOGOUT)
+                .email(claims.email())
+                .target(claims.sessionId())
+                .info();
     }
 
     /**

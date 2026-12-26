@@ -2,6 +2,8 @@ package com.association.assofin.shared.security.handlers;
 
 import com.association.assofin.shared.error.BusinessErrorCodes;
 import com.association.assofin.shared.error.ProblemDetailWriter;
+import com.association.assofin.shared.logging.audit.AuditEvent;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -16,11 +18,16 @@ import org.springframework.stereotype.Component;
 public class RestAccessDeniedHandler implements AccessDeniedHandler {
 
     private final ProblemDetailWriter problemDetailWriter;
+    private final AuditLogger audit;
 
     @Override
     public void handle(
             HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException)
             throws IOException {
+        audit.failure(AuditEvent.ACCESS_DENIED)
+                .with("method", request.getMethod())
+                .with("path", request.getRequestURI())
+                .warn();
         problemDetailWriter.write(
                 request,
                 response,

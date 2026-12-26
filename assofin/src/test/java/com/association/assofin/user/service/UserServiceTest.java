@@ -10,6 +10,7 @@ import com.association.assofin.role.service.RoleService;
 import com.association.assofin.shared.error.BusinessErrorCodes;
 import com.association.assofin.shared.error.ResourceAlreadyExistsException;
 import com.association.assofin.shared.error.ResourceNotFoundException;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.user.dto.request.CreateUserRequestDTO;
 import com.association.assofin.user.mapper.UserMapper;
 import com.association.assofin.user.repository.UserRepository;
@@ -22,8 +23,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class UserServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final UserService userService =
-            new UserService(mock(RoleService.class), mock(PasswordEncoder.class), userRepository, new UserMapper());
+    private final UserService userService = new UserService(
+            mock(RoleService.class), mock(PasswordEncoder.class), userRepository, new UserMapper(), new AuditLogger());
 
     @Test
     void aDuplicateEmailIsAConflictAndNothingIsSaved() {

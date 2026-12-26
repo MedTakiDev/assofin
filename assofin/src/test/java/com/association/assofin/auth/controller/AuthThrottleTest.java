@@ -11,6 +11,7 @@ import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
 import com.association.assofin.auth.service.AuthenticationService;
 import com.association.assofin.shared.error.TooManyAttemptsException;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.shared.security.jwt.JwtService;
 import com.association.assofin.shared.security.refresh.RefreshTokenService;
 import com.association.assofin.shared.security.throttle.AuthThrottle;
@@ -287,10 +288,12 @@ class AuthThrottleTest {
     }
 
     private AuthenticationService service(AuthenticationManager manager) {
-        return new AuthenticationService(manager, jwtService, refreshTokenService, userDetailsService, authThrottle);
+        return new AuthenticationService(
+                manager, jwtService, refreshTokenService, userDetailsService, authThrottle, new AuditLogger());
     }
 
     private static String withoutTimestamp(String body) {
-        return body.replaceAll("\"timestamp\":\"[^\"]*\"", "");
+        // Each response has its own time and request id (LOG-01); everything else must be identical.
+        return body.replaceAll("\"(timestamp|requestId)\":\"[^\"]*\"", "");
     }
 }

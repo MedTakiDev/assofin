@@ -1,5 +1,7 @@
 package com.association.assofin.shared.security.jwt;
 
+import com.association.assofin.shared.logging.RequestCorrelationFilter;
+import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.PublicEndpoints;
 import com.association.assofin.shared.security.cookie.AuthCookieService;
 import io.jsonwebtoken.JwtException;
@@ -11,6 +13,7 @@ import java.io.IOException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -77,6 +80,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             var authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
+            if (user instanceof AuthenticatedUser principal) {
+                // LOG-01: the rest of the request's log lines carry the id (never the email). Removed by
+                // RequestCorrelationFilter when the request ends.
+                MDC.put(RequestCorrelationFilter.USER_ID, Long.toString(principal.id()));
+            }
         } catch (JwtException | IllegalArgumentException ex) {
             // Expired, tampered with, malformed, or signed with another key: an ordinary anonymous request.
             log.debug("JWT refused: {}", ex.getClass().getSimpleName());

@@ -7,6 +7,7 @@ import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.auth.service.AuthenticationService;
 import com.association.assofin.auth.service.AuthenticationService.RefreshResult;
 import com.association.assofin.shared.error.SessionStoreUnavailableException;
+import com.association.assofin.shared.logging.audit.AuditLogger;
 import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.jwt.JwtProperties;
 import com.association.assofin.shared.security.jwt.JwtService;
@@ -170,9 +171,6 @@ class RefreshTokenRotationTest {
         assertThat(sessionKeys).isEqualTo(1);
         assertThat(indexEntries).isEqualTo(1);
         assertThat(record(claims(token))).containsEntry("version", "101").hasSize(6);
-        System.out.printf(
-                "AUTH-02 after 100 rotations: %d session key, %d index entry, %d hash fields%n",
-                sessionKeys, indexEntries, record(claims(token)).size());
     }
 
     // ---- v = c - 1, previous hash: race or reuse --------------------------------------------------
@@ -402,7 +400,7 @@ class RefreshTokenRotationTest {
     // ---- Helpers --------------------------------------------------------------------------------
 
     private AuthenticationService flow(UserDetailsService users) {
-        return new AuthenticationService(null, jwtService, service, users, authThrottle);
+        return new AuthenticationService(null, jwtService, service, users, authThrottle, new AuditLogger());
     }
 
     private AuthenticatedUser user(boolean enabled) {

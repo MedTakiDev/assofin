@@ -32,6 +32,7 @@
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
         <extra-enforcer-rules.version>1.12.1</extra-enforcer-rules.version>
         <archunit.version>1.5.1</archunit.version>
+        <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
     </properties>
     <dependencies>
         <dependency>
@@ -287,6 +288,31 @@
                     <execution>
                         <id>check-formatting</id>
                         <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- LOG-01: no print to the standard streams and no printStackTrace, read from the source,
+                 comments included: ArchitectureTest checks the bytecode and can't see a print that is
+                 commented out, ready to be uncommented. Only these rules (config/checkstyle). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>${maven-checkstyle-plugin.version}</version>
+                <configuration>
+                    <configLocation>${project.basedir}/config/checkstyle/checkstyle.xml</configLocation>
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                    <consoleOutput>true</consoleOutput>
+                    <failOnViolation>true</failOnViolation>
+                    <violationSeverity>error</violationSeverity>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>forbid-prints</id>
+                        <phase>validate</phase>
                         <goals>
                             <goal>check</goal>
                         </goals>
