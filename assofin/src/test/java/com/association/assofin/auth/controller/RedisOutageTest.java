@@ -1,6 +1,7 @@
 package com.association.assofin.auth.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -118,9 +119,27 @@ class RedisOutageTest {
     }
 
     @Test
-    void logoutStillClearsTheCookies() throws Exception {
+    void logoutClearsTheCookiesButAnswers503BecauseTheRevocationIsUnconfirmed() throws Exception {
         MockHttpServletResponse response = mockMvc.perform(
                         post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), "some-token")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SESSION_REVOCATION_UNAVAILABLE"))
+                .andExpect(jsonPath("$.errorId").isNotEmpty())
+                .andExpect(jsonPath("$.detail").value(containsString("signed out")))
+                .andReturn()
+                .getResponse();
+
+        // The error response keeps the clearing cookies set before the failure.
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2).allMatch(c -> c.contains("Max-Age=0"));
+        assertThat(response.getContentAsString())
+                .doesNotContainIgnoringCase("redis")
+                .doesNotContain("renew");
+    }
+
+    @Test
+    void logoutWithoutARefreshCookieHasNothingToRevokeAndSucceeds() throws Exception {
+        // An access-only session (opened while Redis was down) has no server-side session to end.
+        MockHttpServletResponse response = mockMvc.perform(post("/auth/logout"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse();

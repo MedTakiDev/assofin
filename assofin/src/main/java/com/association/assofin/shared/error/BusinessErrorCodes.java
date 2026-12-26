@@ -51,6 +51,8 @@ public enum BusinessErrorCodes {
     MAIL_SERVICE_UNAVAILABLE(SERVICE_UNAVAILABLE, "Email service unavailable"),
     /** The refresh-token store (Redis) can't be reached, so sessions can't be renewed (AUTH-01). */
     SESSION_STORE_UNAVAILABLE(SERVICE_UNAVAILABLE, "Session store unavailable"),
+    /** Logout cleared the cookies, but Redis couldn't confirm the session ended (AUTH-01). */
+    SESSION_REVOCATION_UNAVAILABLE(SERVICE_UNAVAILABLE, "Session revocation unavailable"),
     ;
 
     private final HttpStatus httpStatus;

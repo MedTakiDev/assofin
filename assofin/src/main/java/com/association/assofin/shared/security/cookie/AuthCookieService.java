@@ -4,14 +4,13 @@ import com.association.assofin.shared.security.jwt.JwtProperties;
 import com.association.assofin.shared.security.refresh.RefreshTokenProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseCookie.ResponseCookieBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.WebUtils;
-
-import java.time.Duration;
 
 /**
  * The only place that knows how the authentication cookies are written and read: the access token

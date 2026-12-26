@@ -96,17 +96,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Redis down during a refresh (AUTH-01). Like a mail failure: an infrastructure error, logged with
-     * an id the client can quote, and nothing about the cause in the body.
+     * Redis down during a refresh or a logout (AUTH-01). Like a mail failure: an infrastructure error,
+     * logged with an id the client can quote, and nothing about the cause in the body. Each exception
+     * has its own code and message, so a failed logout never reads like a failed renewal.
      */
-    @ExceptionHandler(SessionStoreUnavailableException.class)
+    @ExceptionHandler({SessionStoreUnavailableException.class, SessionRevocationUnavailableException.class})
     public ResponseEntity<ProblemDetail> handleSessionStoreUnavailable(
-            SessionStoreUnavailableException exp, HttpServletRequest request) {
+            BusinessException exp, HttpServletRequest request) {
         String errorId = UUID.randomUUID().toString();
-        log.error("Session store unavailable [errorId={}]", errorId, exp.getCause());
-        return ResponseEntity.status(SESSION_STORE_UNAVAILABLE.getHttpStatus())
-                .body(problemDetails.serverError(
-                        SESSION_STORE_UNAVAILABLE, errorId, exp.getMessage(), request.getRequestURI()));
+        log.error("{} [errorId={}]", exp.getCode().getDescription(), errorId, exp.getCause());
+        return ResponseEntity.status(exp.getCode().getHttpStatus())
+                .body(problemDetails.serverError(exp.getCode(), errorId, exp.getMessage(), request.getRequestURI()));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

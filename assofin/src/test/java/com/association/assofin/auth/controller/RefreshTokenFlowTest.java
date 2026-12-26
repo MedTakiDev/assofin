@@ -73,6 +73,16 @@ class RefreshTokenFlowTest {
     }
 
     @Test
+    void theLoginBodyHasAMessageAndNoTokenField() throws Exception {
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"%s\", \"password\": \"%s\"}".formatted(ADMIN_EMAIL, ADMIN_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Login successful"))
+                .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
     void refreshIssuesANewPairAndTheNewAccessTokenWorks() throws Exception {
         MockHttpServletResponse login = login();
         Cookie oldRefresh = login.getCookie(refreshCookie.cookieName());
@@ -89,18 +99,25 @@ class RefreshTokenFlowTest {
     }
 
     @Test
-    void theRotatedTokenIsRefusedWithoutClearingTheWinnersCookies() throws Exception {
+    void theLosingTabGets204WithoutTouchingTheWinnersCookies() throws Exception {
         Cookie oldRefresh = login().getCookie(refreshCookie.cookieName());
-        refresh(oldRefresh).andExpect(status().isNoContent());
+        Cookie winnersRefresh = refresh(oldRefresh)
+                .andExpect(status().isNoContent())
+                .andReturn()
+                .getResponse()
+                .getCookie(refreshCookie.cookieName());
 
-        // Sent again at once: what a second tab does. Refused, but no Set-Cookie: the browser keeps
-        // the cookies the first refresh just set.
+        // Sent again at once: what a second tab does. The session is fine, so 204, but no Set-Cookie:
+        // the browser keeps the cookies the first refresh just set.
         MockHttpServletResponse again = refresh(oldRefresh)
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("SESSION_EXPIRED"))
+                .andExpect(status().isNoContent())
                 .andReturn()
                 .getResponse();
+
         assertThat(again.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+        assertThat(again.getContentAsString()).isEmpty();
+        // The losing request rotated nothing: the winner's token still renews the session.
+        refresh(winnersRefresh).andExpect(status().isNoContent());
     }
 
     @Test

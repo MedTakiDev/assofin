@@ -51,6 +51,10 @@ public class AuthenticationController {
     /**
      * Renews the session: the refresh cookie is rotated and a new access token issued (AUTH-01). The
      * client calls it once when a request answers 401, then retries that request.
+     *
+     * <p>204 with two new cookies, or 204 <b>without</b> cookies when another request (a second tab)
+     * rotated the same token a moment ago: that request is setting the new cookies, so this one must
+     * neither replace nor clear them, and the client simply retries. 401 when the session is over.
      */
     @Operation(summary = "Renew the session with the refresh cookie")
     @PostMapping("/refresh")
@@ -60,11 +64,11 @@ public class AuthenticationController {
             setSessionCookies(response, renewed.tokens());
             return ResponseEntity.noContent().build();
         }
-        // A concurrent refresh (another tab) won a moment ago and is setting the new cookies: clearing
-        // them here could delete the winner's. In every other case the session is over.
-        if (!((RefreshResult.Refused) result).concurrent()) {
-            clearSessionCookies(response);
+        if (((RefreshResult.Refused) result).concurrent()) {
+            // Lost a race with a concurrent refresh: the session is fine, the winner sets the cookies.
+            return ResponseEntity.noContent().build();
         }
+        clearSessionCookies(response);
         ProblemDetail problem = problemDetails.create(
                 BusinessErrorCodes.SESSION_EXPIRED,
                 "Your session has ended. Please sign in again.",
@@ -72,7 +76,11 @@ public class AuthenticationController {
         return ResponseEntity.status(problem.getStatus()).body(problem);
     }
 
-    /** Ends the session on the server (the refresh token's whole family) and clears both cookies. */
+    /**
+     * Ends the session on the server (the refresh token's whole family) and clears both cookies. The
+     * cookies are cleared first, so they go even when the server can't confirm the revocation (503
+     * {@code SESSION_REVOCATION_UNAVAILABLE}: the error response keeps the headers already set).
+     */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
         clearSessionCookies(response);

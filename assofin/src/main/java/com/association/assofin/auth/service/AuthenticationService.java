@@ -1,11 +1,13 @@
 package com.association.assofin.auth.service;
 
 import com.association.assofin.auth.dto.request.AuthenticationRequestDTO;
+import com.association.assofin.shared.error.SessionRevocationUnavailableException;
 import com.association.assofin.shared.error.SessionStoreUnavailableException;
 import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.jwt.JwtService;
 import com.association.assofin.shared.security.refresh.RefreshTokenService;
 import com.association.assofin.shared.security.refresh.RefreshTokenService.Rotation;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -15,8 +17,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
-
-import java.util.Optional;
 
 /**
  * Login, session renewal and logout (AUTH-01). The access token is a short JWT checked without any
@@ -57,8 +57,13 @@ public class AuthenticationService {
     }
 
     /**
-     * Rotates the refresh token and issues a fresh access token. The user is reloaded first, so a user
+     * Rotates the refresh token and issues a fresh access token. The user is then reloaded, so a user
      * disabled, locked or deleted since the login can't renew a session: that session is revoked.
+     *
+     * <p><b>Known limit, kept on purpose:</b> the user is reloaded <i>after</i> the rotation. If the
+     * database fails at that moment, the presented token is already spent and the user must sign in
+     * again. Checking first would need an extra Redis read to find the email, which AUTH-02 makes
+     * unnecessary (its signed refresh token carries it).
      */
     public RefreshResult refresh(@Nullable String refreshToken) {
         return switch (refreshTokenService.rotate(refreshToken)) {
@@ -76,15 +81,18 @@ public class AuthenticationService {
     }
 
     /**
-     * Logout: ends the session in the store. Clearing the cookies is the controller's part. When the
-     * store is down, logout still succeeds for the user (the browser forgets both cookies); the session
-     * then ends by itself after the idle lifetime, and the failure is logged as an error.
+     * Logout: ends the session in the store. Clearing the cookies is the controller's part, done before
+     * this call. Without a refresh token (no session, or one opened while Redis was down) there is
+     * nothing to revoke. When the store can't confirm the revocation, this throws: logout must not
+     * report success while a copied refresh token could still renew the session.
+     *
+     * @throws SessionRevocationUnavailableException when the session store can't be reached
      */
     public void logout(@Nullable String refreshToken) {
         try {
             refreshTokenService.revoke(refreshToken);
         } catch (SessionStoreUnavailableException e) {
-            log.error("Logout could not revoke the session: the session store is unavailable", e.getCause());
+            throw new SessionRevocationUnavailableException(e.getCause());
         }
     }
 
@@ -112,13 +120,11 @@ public class AuthenticationService {
      */
     public sealed interface RefreshResult {
 
-        record Renewed(IssuedTokens tokens) implements RefreshResult {
-        }
+        record Renewed(IssuedTokens tokens) implements RefreshResult {}
 
         /**
          * See {@link Rotation.Refused#concurrent()}.
          */
-        record Refused(boolean concurrent) implements RefreshResult {
-        }
+        record Refused(boolean concurrent) implements RefreshResult {}
     }
 }
