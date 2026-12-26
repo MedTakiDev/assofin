@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 36 done · 6 partial · 14 open · 2 obsolete · 1 deferred (updated 2026-12-26: SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 37 done · 6 partial · 13 open · 2 obsolete · 1 deferred (updated 2026-12-26: LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -38,7 +38,7 @@
 | [1.6](#phase-1-6) | ⬜ OPEN | Postponed to stage C. **Never built.** No endpoint creates users, so only the bootstrap admin can exist. |
 | [1.7](#phase-1-7) | ⬜ OPEN | Postponed to stage C, the last step of the whole plan. |
 | [SEC-01](#sec-01) | ✅ DONE | Self-registration removed in Phase 1. |
-| [SEC-02](#sec-02) | 🟡 PARTIAL | Credential prints removed in `97ed947`. The rest is LOG-01. |
+| [SEC-02](#sec-02) | 🟡 PARTIAL | Credential prints removed in `97ed947`. Back end finished by LOG-01 (`1687c1b`: no prints left, and the build forbids them). The front end's `console.*` calls remain (LOG-01 front end, stage B6). |
 | [SEC-03](#sec-03) | ✅ DONE | Commits `bfadae2`, `a997a15`, `03a69ad`, with `GlobalExceptionHandlerTest` (15 tests). |
 | [SEC-04](#sec-04) | ✅ DONE | Commit `3417d4b`, with 31 cookie tests. |
 | [SEC-05](#sec-05) | ✅ DONE | Commit `0dc6d1f`, with 30 new tests. |
@@ -72,7 +72,7 @@
 | [CFG-04](#cfg-04) | ✅ DONE | `10a38c5`. Mail copy, subjects and `FRONTEND_BASE_URL` handed over to BUG-06. |
 | [CFG-05](#cfg-05) | ✅ DONE | `60afa07`. Coverage threshold to TST-01, Spotless binding to HYG-01. |
 | [OPS-01](#ops-01) | 🟡 PARTIAL | Back-end CI (step 5) done in `89b6016`, first run on GitHub green. Front-end CI moved to OPS-02. Steps 1, 2, 4, 6 and 7 still open. |
-| [LOG-01](#log-01) | ⬜ OPEN | Still open. Some facts below are out of date. |
+| [LOG-01](#log-01) | ✅ DONE (back end) | `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end (steps 9-14) in stage B6. |
 | [TST-01](#tst-01) | 🟡 PARTIAL | Backend foundation exists: 87 tests. Frontend specs are still CLI stubs. |
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
 | [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
@@ -1854,7 +1854,27 @@ Add the operational baseline expected from an enterprise boilerplate:
 <a id="log-01"></a>
 ### LOG-01 🟠 No logging strategy: backend logging, frontend logging, audit trail and regression guardrails
 
-> **⬜ OPEN** · Still open. Some facts below are out of date.
+> **✅ DONE (back end)** (2026-12-26) · `1687c1b` (36 files, +1044 / −37; the two planned commits made as one). Stage A7. Full build: **376 tests** pass (349 before + 27), then Checkstyle and formatting. Explained in `realized tasks explanation.md`. Front end (steps 9-14) stays open for stage B6.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Logging API and configuration | ✅ SLF4J via `@Slf4j` (already everywhere). `application.yml`: levels, and `logging.pattern.correlation` puts `[requestId] [user=id]` on every text line. `dev`: the application at DEBUG. `prod`: `logging.structured.format.console: ecs`, SQL logging off. No `logback-spring.xml` needed. `lombok.config` skipped: Lombok's defaults are already `log` and `private static final` |
+> | 2. Correlation id | ✅ `shared/logging/RequestCorrelationFilter` (highest precedence, before Spring Security): keeps a valid incoming `X-Request-Id` (`[A-Za-z0-9-]{8,64}`), else a UUID; MDC `requestId`, response header, kept on the error dispatch, cleared in `finally`. The JWT filter adds MDC `userId` (the id, never the email). `X-Request-Id` exposed through CORS. Every error body has `requestId`; the 5xx `errorId` is now the same value (field kept: part of the API, ERR-01) |
+> | 3. Sanitization | ✅ `LogSanitizer`: `maskEmail` (`j***@domain.com`, `***` otherwise), `sanitize` (CR/LF removed, CWE-117; 200 characters). `AuthenticationRequestDTO` and `CreateUserRequestDTO` override `toString()` (password hidden, email masked, names left out). `BootstrapAdminProperties`, `AuthenticatedUser`, `JwtProperties` already did |
+> | 4. Exception logging | ✅ Already in place since ERR-01 (one ERROR with stack trace at the handler, 4xx at DEBUG without one); the local UUIDs replaced by the request id, the TODO removed. Access denied is now an audit WARN |
+> | 5. Audit trail | ✅ `AuditLogger` (logger `AUDIT`, SLF4J 2 key/value pairs) and `AuthenticationAuditListener`. Events: `LOGIN_SUCCESS`, `LOGIN_FAILURE` (reason `BAD_CREDENTIALS`, `LOCKED`, `DISABLED`, `SERVICE_ERROR`...), `AUTH_THROTTLED`, `LOGOUT`, `ACCESS_DENIED`, `REFRESH_TOKEN_REUSE_DETECTED`, `BOOTSTRAP_ADMIN_CREATED`, `USER_CREATED`, `ROLE_CREATED/UPDATED/DELETED`. The SEC-06 blocker is fixed: the `ProviderManager` now has an `AuthenticationEventPublisher` (unknown exceptions give a failure event too). Actor taken from the security context, client address from the request. Inside a transaction, written **after the commit** (a rolled-back change is never reported). `server.forward-headers-strategy` left to the deployment, as decided in SEC-06 (README) |
+> | 6. Cleanup | ✅ Nothing left in `src/main` (the LDAP block was already gone). The one print in `src/test` (an AUTH-02 measurement) replaced by its assertions |
+> | 7. Guardrails | ✅ `ArchitectureTest`: `NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS` (covers `printStackTrace`), `NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING`, loggers `private static final`. Checkstyle 3.6.0 at `validate`, main and test sources, two `RegexpSingleline` rules (reads comments; no Java parsing, so no Checkstyle-version issue with Java 21 syntax). Proved: a commented-out print fails Checkstyle, a real one fails ArchUnit (then reverted) |
+> | 8. Tests | ✅ `LoggingFlowTest` (9), `AuditLoggerTest` (3), `LogSanitizerTest` (12): request id generated, kept, replaced, in the error body, MDC empty afterwards; one ERROR line with its stack trace per 5xx; audit lines for login failure and success, user created, access denied with the member's id, token reuse, rollback; never the password, the full email or the JWT in the output |
+>
+> **Two bugs found by checking the real JSON (a temporary `prod`-profile test, deleted):**
+> 1. **Every audit line written during a request was dropped in production.** The request id was both an MDC entry and an audit field; Spring Boot's JSON writer refuses a name written twice and Logback discarded the line silently. The text-format tests couldn't show it. Fixed (the id comes from the MDC only); `AuditLoggerTest.noFieldRepeatsALoggingContextEntry` guards it.
+> 2. **ECS conflict:** `event` is an object in ECS, so a plain-text `event` field would be rejected by an ECS index. The audit fields are now `audit.event`, `audit.outcome`, ...
+>
+> **Not covered by a test:** the whole suite under the JSON format (a test JVM keeps the logging set up by its first context); checked by the temporary test instead.
+>
+> **Corrections below are now history:** the review's "Where" facts (no logger, prints in the controller, `infrastructure/` packages) were already outdated; the code lives under `shared/logging`.
+>
 
 **Correction:**
 - "`GlobalExceptionHandler`... leave no trace at all" is **out of date**: it logs `ERROR` with an `errorId` since `a997a15`. Step 4 becomes smaller: replace the local `errorId` with `MDC.get("requestId")`.
@@ -2767,7 +2787,7 @@ release rolls back by itself.
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
 | A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, ~~[SEC-08](#sec-08)~~ ✅, ~~[SEC-06](#sec-06)~~ ✅. **Done 2026-12-26** |
-| A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
+| A7 | Observable and deployable | ~~[LOG-01](#log-01)~~ ✅ (back end, finishes the back end of [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.
 

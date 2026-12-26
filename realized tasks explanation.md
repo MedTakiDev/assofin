@@ -26,8 +26,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [AUTH-02](#auth-02-signed-versioned-refresh-tokens-one-redis-record-per-session) | A6 | `bd28e2b` | ✅ DONE |
 | [SEC-08](#sec-08-secret-related-logging-and-exposure) | A6 | checked, compose comment | ✅ DONE |
 | [SEC-06](#sec-06-login-and-refresh-limits) | A6 | `25bb7ab` | ✅ DONE |
+| [LOG-01](#log-01-request-id-audit-trail-and-json-logs) | A7 | `1687c1b` | ✅ DONE (back end) |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 → TST-01. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2136,3 +2137,99 @@ Mutation checks: weakening `>=` to `>` in the limit fails 7 tests; counting a se
 ### What's next
 
 Stage A6 is complete. Next is stage A7 (observable and deployable): LOG-01 (structured logs, request id, audit events, including the "login refused" and stolen-token events), the rest of OPS-01, and TST-01.
+
+---
+
+## LOG-01: Request id, audit trail and JSON logs
+
+> Stage A7 of the back-end plan (section 8), the first step. Done in `1687c1b` (2026-12-26): 36 files, +1044 / −37 lines (the logging and the guardrails, planned as two commits, made as one). Full build: 376 tests pass (349 before + 27), then Checkstyle and formatting. Back end only: the Angular part (`LoggerService`, the `no-console` rule) belongs to stage B6.
+
+### The problem
+
+Logs existed but couldn't answer the questions operations ask:
+- **"What happened to this request?"** Nothing linked the lines of one request, and a user reporting an error had nothing to quote except a 5xx `errorId`.
+- **"Who did what?"** No trace of logins, refusals, logouts or administrative changes.
+- **"Can a secret leak?"** A record DTO's generated `toString()` prints every field, so one `log.debug("{}", request)` would have written a password. And nothing stopped a `System.out.println` from coming back.
+- Production wrote the same text lines as a laptop, which a log aggregator can only search as free text.
+
+### The commit, point by point
+
+#### 1. "Every request has an id"
+
+`RequestCorrelationFilter` runs first, before Spring Security:
+
+| Step | Detail |
+|---|---|
+| Choose the id | A valid incoming `X-Request-Id` is kept (letters, digits, dashes, 8 to 64 characters), so the front end or a proxy can follow its own id. Anything else is replaced by a UUID: the value goes into logs and headers, so it must not carry line breaks or other surprises |
+| Spread it | Into the logging context (MDC `requestId`), the `X-Request-Id` response header, and every error body (`requestId`). The 5xx `errorId` is now the same value; the field stays, because clients may already use it |
+| Add the user | The JWT filter adds MDC `userId` once the caller is known: the id, never the email |
+| Clean up | Both entries are removed in `finally`: server threads are reused, and a leftover id would appear in someone else's lines |
+
+Text lines now read `... [69cc4d3c-...] [user=2] AUDIT : event=ACCESS_DENIED ...`. The header is exposed through CORS, so the Angular client will be able to show it in an error message.
+
+#### 2. "An audit trail apart from diagnostics"
+
+`AuditLogger` writes one line per security event on a logger named `AUDIT`, which operations can route to longer storage and alert on:
+
+| Event | Written by |
+|---|---|
+| `LOGIN_SUCCESS`, `LOGIN_FAILURE` (reason `BAD_CREDENTIALS`, `LOCKED`, `DISABLED`, `SERVICE_ERROR`...) | `AuthenticationAuditListener`, from Spring Security's own events |
+| `AUTH_THROTTLED` | `AuthThrottle` (SEC-06), replacing its plain log lines |
+| `LOGOUT` (success, or failure when Redis can't confirm) | `AuthenticationService` |
+| `ACCESS_DENIED` (method, path) | `RestAccessDeniedHandler` |
+| `REFRESH_TOKEN_REUSE_DETECTED` | the listener, from AUTH-02's event, which finally has a listener |
+| `BOOTSTRAP_ADMIN_CREATED`, `USER_CREATED`, `ROLE_CREATED/UPDATED/DELETED` | the initializer and the services |
+
+Three rules make it trustworthy:
+- **Nothing to remember at the call site:** the actor comes from the security context and the client address from the request.
+- **Nothing sensitive:** emails masked (`j***@domain.com`), every value stripped of line breaks (a forged line is CWE-117), no password, token or request body.
+- **Nothing false:** inside a transaction, the line is written after the commit, so a change that was rolled back is never reported as done (tested).
+
+The login events needed one fix: `SecurityBeansConfig` builds the `ProviderManager` by hand, and such a manager publishes no events, so the listener would never have run, silently. It now gets an `AuthenticationEventPublisher`, set so that an unexpected exception (a database failure) still gives a failure event.
+
+#### 3. "JSON in production"
+
+`prod` uses Spring Boot's built-in structured logging in the Elastic Common Schema format: one JSON object per line, no extra dependency. The MDC entries become fields (`requestId`, `userId`), and the audit fields too, under `audit.`.
+
+#### 4. "No secret in a toString()"
+
+`AuthenticationRequestDTO` and `CreateUserRequestDTO` now print `password=***` and a masked email (the user's names are left out). The other classes holding a secret already did.
+
+#### 5. "Prints can't come back"
+
+| Guard | Reads | Catches |
+|---|---|---|
+| ArchUnit (`ArchitectureTest`) | The compiled code | Standard streams (including `printStackTrace()`), `java.util.logging`, a logger that isn't `private static final` |
+| Checkstyle (`validate` phase) | The source, **comments included** | A print or a `printStackTrace(`, even commented out, because one uncomment brings it back |
+
+Checkstyle runs only these two regex rules, on purpose: Spotless already formats the code, and line rules need no Java parser, so newer Java syntax can't trip it. Both guards were proved by adding a print (commented, then real) and reverting.
+
+### Two bugs found by looking at the real JSON
+
+The tests run with text logs. To see production's format, a temporary test started the application with the `prod` profile and wrote one audit line during a simulated request. **Nothing came out.**
+
+1. **Duplicate field.** The request id was both in the logging context and among the audit fields. Spring Boot's JSON writer refuses a name written twice; Logback caught the error and dropped the line without a word. In production, every audit line of a request would have been lost, while every text-based test passed. Now the id comes from the logging context only, and `AuditLoggerTest` checks that no audit field repeats a context name.
+2. **Reserved name.** ECS defines `event` as an object; an index using the ECS template would reject a document whose `event` is a string. The audit fields moved under `audit.` (`audit.event`, `audit.outcome`, ...). The message keeps the short form (`event=LOGIN_FAILURE ...`) for people reading text logs.
+
+After both fixes, the same check showed the line with `requestId`, `userId`, the `audit.*` fields and the masked email. The temporary test was deleted. The lesson: a format that only exists in production has to be looked at in that format at least once.
+
+### Tests
+
+| Test class | Proves |
+|---|---|
+| `LoggingFlowTest` (9) | Request id generated, kept when valid, replaced when not (including a value with a line break), in the error body, readable through CORS, removed from the MDC afterwards; a 5xx is logged once with its stack trace under the request id; audit lines for a failed and a successful login, a user created, access denied (with the member's id on the line), a stolen token, and a rolled-back change (absent); the output never contains the password, the full email or the access token |
+| `AuditLoggerTest` (3) | The fields and their names; no field repeats a logging-context entry (the regression); values are sanitized |
+| `LogSanitizerTest` (12) | Email masking and its edge cases; line breaks removed; long values cut; neither DTO prints its password |
+
+Existing tests changed only for intended effects: two "identical body" comparisons now ignore `requestId` (each response has its own), the CORS test expects `X-Request-Id` to be exposed, and hand-built services receive an `AuditLogger`.
+
+### Decisions
+
+- **`errorId` kept** alongside `requestId`, with the same value: removing a field is an API change.
+- **Client address** as decided in SEC-06: what the server sees; `server.forward-headers-strategy` only behind a real proxy.
+- **No `lombok.config`, no `logback-spring.xml`:** the defaults and `application.yml` already do the job.
+- **Front end later:** its `console.*` calls (the rest of SEC-02) go with the Angular `LoggerService` in stage B6.
+
+### What's next
+
+OPS-01, the rest of the back-end deployment work (stage A7), then TST-01.
