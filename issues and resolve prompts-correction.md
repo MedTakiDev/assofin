@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 44 done · 4 partial · 8 open · 2 obsolete · 1 deferred (updated 2026-12-26: OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 45 done · 4 partial · 7 open · 2 obsolete · 1 deferred (updated 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -43,7 +43,7 @@
 | [SEC-04](#sec-04) | ✅ DONE | Commit `3417d4b`, with 31 cookie tests. |
 | [SEC-05](#sec-05) | ✅ DONE | Commit `0dc6d1f`, with 30 new tests. |
 | [SEC-06](#sec-06) | ✅ DONE | `25bb7ab`: failed logins limited per email and per address, requests to login and refresh per address, in Redis; 429 with `Retry-After` before the password check; same answer for unknown emails. Completes stage A6. |
-| [SEC-07](#sec-07) | ⬜ OPEN | Unblocked: the dev proxy exists (FE-06, `7e563b3`), so dev is same-origin like production. |
+| [SEC-07](#sec-07) | ✅ DONE | `0ec3be7`: `csrf.spa()` with a readable `XSRF-TOKEN` cookie (`Path=/`), only `/auth/login` exempt, 403 `CSRF_TOKEN_INVALID`; Angular `withXsrfConfiguration`; ADR 0001. 393 back-end tests, 40 front-end. |
 | [SEC-08](#sec-08) | ✅ DONE | All three steps were already in the code (Phase 1, `a97068c`, `db3bf4e`); checked and closed 2026-12-26. The server's `--requirepass` was measured: hidden from `ps`, visible only in `docker inspect`, like every env var (accepted, commented in `compose.yaml`). |
 | [SEC-09](#sec-09) | ✅ DONE | `01d61bd`: key checked once at startup, `iss`/`aud` required, `jti`, 30s skew, identity-only claims, `Clock`. Refresh tokens in AUTH-01. |
 | [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`). Improvements done in `bbbeda6`: `AuditableEntity`, `Instant`, a `Clock`-backed time source, `createdBy`/`updatedBy`. |
@@ -775,7 +775,22 @@ Add abuse protection to the auth endpoints using the Redis instance already in t
 <a id="sec-07"></a>
 ### SEC-07 🟡 CSRF disabled with cookie-based auth
 
-> **⬜ OPEN** · Unblocked (2026-12-26): FE-06 (`7e563b3`) added the dev proxy, so `npm start` serves the app and `/api` on one origin, as production does.
+> **✅ DONE** (2026-12-26) · Commit `0ec3be7` (29 files, +511 / −57). Explained in `realized tasks explanation.md`. **This completes stage B3.** Decision recorded in `docs/adr/0001-csrf-with-cookie-jwt.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. SPA token repository | ✅ `csrf.spa()` (Spring Security 7.1: `CookieCsrfTokenRepository.withHttpOnlyFalse()` + `SpaCsrfTokenRequestHandler`). Cookie built in `CsrfCookieRepositoryFactory`: `XSRF-TOKEN`, **`Path=/`** (the default, the context path `/api/v1`, hides it from the app's pages), `Secure`, `SameSite` and domain from `AuthCookieProperties`. No extra cookie filter: `spa()` already writes the cookie on every response (probed, and guarded by `CsrfProtectionTest`) |
+> | 2. Exemptions | ✅ Only `/auth/login` (`PublicEndpoints.LOGIN`). **`/auth/refresh` and `/auth/logout` require the token** (the correction's explicit decision): a forged call would rotate or end the victim's session |
+> | 3. Angular | ✅ `provideApiHttpClient()` in `api-interceptors.ts`: the FE-06 interceptors plus `withXsrfConfiguration({cookieName: 'XSRF-TOKEN', headerName: 'X-XSRF-TOKEN'})`, used by `app.config.ts` and the specs |
+> | 4. CORS | ✅ `X-XSRF-TOKEN` in the `allowedHeaders` default; `CorsPolicyTest` preflight checks it |
+> | 5. Tests | ✅ `CsrfProtectionTest` (9 cases, the real cookie, never the `csrf()` helper): readable cookie with `Path=/`; no header → 403; wrong header → 403; matching header → 201; PATCH and DELETE protected; login without token → 200; refresh and logout without token → 403; GET needs none. `UserJourneyTest` sends the header from the cookie like a browser, checks `SameSite=Strict` on the real server and that a forged POST gets 403 `CSRF_TOKEN_INVALID`. `xsrf.spec.ts`: header on POST/PUT/PATCH/DELETE, none on GET. 28 existing MockMvc write requests get `.with(csrf())` |
+> | ADR | ✅ `docs/adr/0001-csrf-with-cookie-jwt.md`: context, decision, exemption table, Swagger UI, consequences (same origin required, other clients, test pitfall) |
+>
+> **Also:** a CSRF refusal is no longer reported as a missing permission: new code `CSRF_TOKEN_INVALID` (403, Problem Details) in `RestAccessDeniedHandler`, audited as `ACCESS_DENIED` with reason `csrf_token_missing_or_invalid`. Swagger UI sends the header (`springdoc.swagger-ui.csrf`), tested in `ApiDocsExposedTest`. READMEs and `.env.example`: a cross-origin `NG_APP_API_BASE_URL` breaks every write request.
+>
+> **Found on the way:** Spring Security's `csrf()` test helper permanently replaces the CSRF repository of the application context it runs in, so in a shared context no response carried the cookie any more (7 failures when run after `RoleManagementTest`). `CsrfProtectionTest` uses a fresh context (`@DirtiesContext`); production is not affected.
+>
+> **Verified:** `./mvnw clean verify`: **393 tests**, Checkstyle, Spotless, coverage 95.9 % lines / 80.7 % branches. Front end: lint, format check, **40 tests**, build. **Mutations,** each reverted: cookie path left at its default → `UserJourneyTest` fails; wrong header name in Angular → `xsrf.spec.ts` fails. One line not covered: the cookie domain, set only when a domain is configured.
 
 **Correction:**
 - Step 2: `/auth/register` is gone. Ignore CSRF for `/auth/login` only, and decide for `/auth/refresh` explicitly (it should require the token if the SPA can send it).
@@ -2886,7 +2901,7 @@ release rolls back by itself.
 |---|---|---|
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
-| B3 | CSRF, now that the proxy exists | [SEC-07](#sec-07) |
+| B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
 | B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
 | B6 | Application shell | [FE-07](#fe-07), [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |

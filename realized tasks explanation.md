@@ -34,8 +34,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-08](#fe-08-front-end-tooling-readme-and-accessibility-basics) | B2 | `52c543b` | ✅ DONE |
 | [FE-06](#fe-06-apiservice-interceptors-and-a-single-origin-in-development) | B2 | `7e563b3` | ✅ DONE |
 | [OPS-02](#ops-02-front-end-ci) | B2 | `943be88` | ✅ DONE |
+| [SEC-07](#sec-07-csrf-protection-for-the-cookie-based-sign-in) | B3 | `0ec3be7` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26); next is stage B3 (SEC-07). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26); next is stage B4 (FE-03, FE-05). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2687,3 +2688,83 @@ Dependabot now watches the front end weekly. The Angular packages come in **one*
 ### What's next
 
 Stage B3: SEC-07, CSRF protection for the cookie-based sign-in. FE-06's proxy made it possible.
+
+---
+
+## SEC-07: CSRF protection for the cookie-based sign-in
+
+> Stage B3 of the plan (section 8), its only step. Done in `0ec3be7` (2026-12-26): 29 files, +511 / −57 lines. **This completes stage B3.** The decision is recorded in `docs/adr/0001-csrf-with-cookie-jwt.md`.
+
+### The problem
+
+The sign-in tokens live in HttpOnly cookies, so JavaScript can't steal them. But the browser adds those cookies to **every** request to the API, even one that another website makes it send: a hidden form posting to `/api/v1/roles`, for example. CSRF protection was switched off, so such a request would have run with the victim's rights.
+
+`SameSite=Strict` on the cookies already blocks most of these. It isn't enough on its own: it depends on the browser, "same site" includes other subdomains of the same domain, and a later change to `Lax` would quietly reopen the hole.
+
+### The fix: a token another site can't read
+
+The standard pattern for a single-page app, built into both Spring Security and Angular:
+
+| Step | Who | What |
+|---|---|---|
+| 1 | API | Every response sets an `XSRF-TOKEN` cookie holding a random value. The app can read it (it's not HttpOnly) |
+| 2 | Angular | Copies that value into an `X-XSRF-TOKEN` header on every POST, PUT, PATCH and DELETE |
+| 3 | API | Refuses a write request whose header is missing or different from the cookie: **403 `CSRF_TOKEN_INVALID`** |
+
+Another site can make the browser *send* the cookie, but it can't *read* it, so it can't write the header. Reading (GET) needs no token, because it changes nothing.
+
+### The commit, point by point
+
+#### 1. "The cookie the app can read"
+
+`csrf.spa()` turns the protection on. A small factory, `CsrfCookieRepositoryFactory`, shapes the cookie:
+
+- **`Path=/`.** By default the cookie's path would be `/api/v1`, and a page like `/auth` can't read a cookie whose path doesn't cover it. The app would have found no token at all.
+- **`Secure`, `SameSite` and domain** copied from the session cookies' settings, so the profiles stay consistent.
+
+The plan included an extra filter to write the cookie on every response. A probe showed Spring Security 7.1 already does it, so the filter was removed. A test guards that behaviour.
+
+#### 2. "Which endpoints are exempt"
+
+| Endpoint | Token | Why |
+|---|---|---|
+| `POST /auth/login` | Not needed | There's no session yet to abuse, and the throttle limits attempts |
+| `POST /auth/refresh` | **Needed** | A forged call would rotate the victim's refresh token |
+| `POST /auth/logout` | **Needed** | A forged call would sign the victim out |
+| Everything else | **Needed** | |
+
+#### 3. "A refusal the app can recognise"
+
+Before, any 403 meant "you lack the permission". A missing token now has its own code, `CSRF_TOKEN_INVALID`, so the front end can say "reload the page" instead of "access denied". It's written to the audit log too, with the reason `csrf_token_missing_or_invalid`.
+
+#### 4. "Angular sends the header"
+
+`provideApiHttpClient()` groups the interceptors from FE-06 and the CSRF setting in one place. The app uses it, and so do the tests, so they check the real setup.
+
+**One limit:** Angular only sends the header to its own origin; it never hands the token to another site. That's why FE-06's dev proxy had to come first. If `NG_APP_API_BASE_URL` ever pointed to another origin, every write request would be refused. The READMEs, `.env.example` and the ADR say so.
+
+#### 5. "The rest"
+
+- **CORS** allows the `X-XSRF-TOKEN` header.
+- **Swagger UI** sends the header itself, so "Try it out" still works after signing in.
+- **28 existing test requests** that change data now send a token.
+
+### A trap in the tests
+
+Spring Security has a test helper, `csrf()`, that adds a valid token to a fake request. It also, permanently, replaces how tokens are stored in the test application it runs in. Afterwards, no response in that application carries the cookie any more. The new `CsrfProtectionTest` failed 7 times when it ran after another test class. It now starts its own fresh application. Production isn't affected; the ADR records the trap.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Back-end build (`./mvnw clean verify`) | 393 tests pass, Checkstyle and formatting clean, coverage 95.9 % lines and 80.7 % branches |
+| Front end | Lint, format check, 40 tests and the build pass |
+| `CsrfProtectionTest` (real cookie, no helper) | No header → 403; wrong header → 403; right header → created; PATCH and DELETE protected; login without token works; refresh and logout without token → 403; GET needs nothing |
+| The journey test, on a real server | Sends the header the way a browser does; `SameSite=Strict` checked; a forged POST gets 403 `CSRF_TOKEN_INVALID` |
+| Cookie path left at its default | The journey test fails |
+| Wrong header name in Angular | The front-end test fails |
+
+### Not done
+
+- **Reacting to `CSRF_TOKEN_INVALID` in the app** (reload and retry) belongs to the error-handling work in stage B4 (FE-03).
+- **One line isn't covered by tests:** the cookie domain, set only when a domain is configured.
