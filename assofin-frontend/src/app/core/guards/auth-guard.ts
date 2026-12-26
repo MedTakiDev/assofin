@@ -1,16 +1,14 @@
-import { CanMatchFn, Router, UrlTree } from '@angular/router';
+import { CanMatchFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthService } from '@auth/services/auth.service';
 import { map, take } from 'rxjs/operators';
-import {catchError, of} from 'rxjs'; // Ensure correct import path
+import { catchError, of } from 'rxjs'; // Ensure correct import path
 
 export const authGuard: CanMatchFn = () => {
-
   const authService = inject(AuthService);
   const router = inject(Router);
 
   return authService.checkSession().pipe(
-
     take(1),
     map((user) => {
       /*
@@ -22,9 +20,7 @@ export const authGuard: CanMatchFn = () => {
       /*
        * No authenticated user.
        */
-      return router.createUrlTree([
-        '/auth',
-      ]);
+      return router.createUrlTree(['/auth']);
     }),
     catchError(() => {
       /*
@@ -36,7 +32,7 @@ export const authGuard: CanMatchFn = () => {
        * This is the ONLY place responsible for
        * authentication-driven navigation.
        */
-      return of(router.createUrlTree(['/auth',]),);
+      return of(router.createUrlTree(['/auth']));
     }),
   );
 };

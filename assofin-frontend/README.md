@@ -1,59 +1,73 @@
-# AssofinFrontend
+# Assofin front end
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.8.
+The Angular 22 application of Assofin: standalone components, signals, PrimeNG 22 with the Aura theme. It talks to the Spring Boot API in `../assofin`. The root `README.md` covers the back end and the architecture.
 
-## Development server
+## Run it
 
-To start a local development server, run:
-
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+**Prerequisites:** Node.js 22, and the back end running (root `README.md`, "Run the back end locally").
 
 ```bash
-ng generate component component-name
+cp .env.example .env   # then fill it in (below)
+npm ci
+npm start              # http://localhost:4200
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Sign in with the administrator created at the back end's first start (`ADMIN_EMAIL`, `ADMIN_PASSWORD`).
 
-```bash
-ng generate --help
+## Environment variables
+
+`@ngx-env/builder` reads them from `.env` at build time, and only names starting with `NG_APP_`. They end up in the JavaScript sent to the browser: **never put a secret here**.
+
+| Variable                     | Meaning                                         | Example                 |
+| ---------------------------- | ----------------------------------------------- | ----------------------- |
+| `NG_APP_API_BASE_URL`        | Where the API is; the app adds `/api/v1`        | `http://localhost:8080` |
+| `NG_APP_API_TIMEOUT`         | Request timeout in milliseconds (default 30000) | `30000`                 |
+| `NG_APP_PRIMEUI_LICENSE_KEY` | PrimeNG licence key, if you have one            |                         |
+
+## Scripts
+
+| Command                                   | What it does                                                          |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| `npm start`                               | Development server with reload                                        |
+| `npm run build`                           | Production build into `dist/`, with strict type and template checking |
+| `npm test`                                | Unit tests (Vitest) in watch mode                                     |
+| `npm run test:ci`                         | Unit tests once, with a coverage report in `coverage/`                |
+| `npm run lint`                            | ESLint: Angular rules, template accessibility, no `console`, no `any` |
+| `npm run format` / `npm run format:check` | Prettier: rewrite the files / only check them                         |
+
+**Before each commit,** a git hook (husky and lint-staged) runs ESLint and Prettier on the staged front-end files and fixes what it can. `npm ci` and `npm install` install it, through the `prepare` script. To skip it once: `git commit --no-verify`.
+
+## Structure
+
+```text
+src/app/
+├─ core/            Used by the whole app
+│  ├─ auth/         The session: AuthService (current user, permissions), AuthRepository (HTTP), DTOs
+│  ├─ config/       APP_CONFIG, built from the environment variables
+│  ├─ guards/       authGuard (signed in), reverseAuthGuard (signed out), permissionGuard(feature)
+│  ├─ interceptors/ errorInterceptor: a toast for failed requests
+│  ├─ models/       ApiProblem: the API's error body (RFC 9457)
+│  └─ services/     ApiService (every HTTP call), NotificationService (toasts)
+├─ features/        One folder per business area, loaded on demand (auth/ today)
+└─ layouts/         AuthLayout (signed-out pages), MainLayout (the signed-in shell)
 ```
 
-## Building
+Path aliases (`tsconfig.json`): `@core/*`, `@auth/*` (`core/auth`), `@features/*`, `@layouts/*`. A `shared/` folder, for UI pieces used by several features, gets its `@shared/*` alias when it is created.
 
-To build the project run:
+## Add a feature
 
-```bash
-ng build
-```
+Take `features/auth/` as the model.
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+1. **Folder** `src/app/features/<feature>/`: `<feature>.routes.ts` exporting its routes, `pages/` for routed components, `components/` for the rest. A feature may use `core/`; features don't import each other.
+2. **Route:** add it to the `children` of the protected route in `app.routes.ts`, lazily loaded, with `canMatch: [permissionGuard('<feature>')]`. Without the `<feature>:read` permission, the feature's code isn't even downloaded. The permissions come from the back end (root `README.md`, "Add a feature").
+3. **HTTP:** call the API through `ApiService` (base URL, `/api/v1`, cookies), never `HttpClient` directly. Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
+4. **Errors:** the interceptor already shows a toast for most failures. Show a message on the page only where the user can act on it.
+5. **Components:** standalone, `inject()` for dependencies, signals for state. List in `imports` exactly what the template uses: a missing import can fail silently (FE-09).
+6. **Accessibility:** every input has a `<label for>`; a message that appears goes in an `aria-live` region; a decorative image gets `alt=""`. `npm run lint` checks the template rules.
+7. **Tests:** a `*.spec.ts` next to the file, with the providers it needs (`provideHttpClient()`, `provideHttpClientTesting()`, `provideRouter([])`, ...).
 
-## Running unit tests
+## Conventions
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- **JavaScript never sees a sign-in token.** The API sets them in HttpOnly cookies; nothing stores one in `localStorage` or `sessionStorage`.
+- **No `console.*`:** ESLint fails on it. The last three calls are marked and get replaced by a logger in stage B6.
+- **No `any`; strict TypeScript and templates:** the build fails otherwise.

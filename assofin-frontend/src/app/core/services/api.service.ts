@@ -21,7 +21,6 @@ export interface ApiOptions {
   providedIn: 'root',
 })
 export class ApiService {
-
   private readonly config = inject(APP_CONFIG);
   private readonly http = inject(HttpClient);
 
@@ -66,6 +65,7 @@ export class ApiService {
    * message when there is none: a network failure, or an error that isn't an HTTP response.
    */
   private formatErrors(error: unknown): Observable<never> {
+    // eslint-disable-next-line no-console -- LOG-01 front end (stage B6) replaces this with the app's logger.
     console.error('API Error Occurred:', error);
     const body: unknown = error instanceof HttpErrorResponse ? error.error : undefined;
     return throwError(() => body ?? { message: 'A network error occurred.' });

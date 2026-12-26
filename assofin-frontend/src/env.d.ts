@@ -25,5 +25,7 @@ declare const _NGX_ENV_: Env;
 
 // 3. Use process.env.YOUR_ENV_VAR in your code. (deprecated)
 declare namespace NodeJS {
+  // Declaration merging into NodeJS.ProcessEnv needs an interface, even an empty one.
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   export interface ProcessEnv extends Env {}
 }

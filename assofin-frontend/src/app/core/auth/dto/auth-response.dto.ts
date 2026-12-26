@@ -1,4 +1,4 @@
-import {AuthUserProfileDto} from './auth-user-profile.dto';
+import { AuthUserProfileDto } from './auth-user-profile.dto';
 
 export interface AuthResponseDto {
   user: AuthUserProfileDto | null;

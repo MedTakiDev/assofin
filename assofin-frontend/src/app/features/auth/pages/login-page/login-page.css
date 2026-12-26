@@ -5,7 +5,7 @@
   justify-content: center;
   align-items: center;
 }
-.auth-panel{
+.auth-panel {
   display: flex;
   flex-direction: row;
   justify-content: center;
@@ -19,23 +19,28 @@
   opacity: 0.88;
 }
 
-.auth-form{
+.form-error {
+  color: var(--p-red-600);
+  min-height: 1.5em; /* keeps the layout still when the message appears */
+}
+
+.auth-form {
   min-width: 50%;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   min-height: 100%;
   padding: 160px 60px 0px 100px;
-  >div{
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
+  > div {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
 }
 
-.panel-img{
+.panel-img {
   min-width: auto;
   max-height: 50%;
   position: relative;
-  margin: 30px ;
+  margin: 30px;
 }

@@ -1,17 +1,13 @@
-import { CanActivateFn } from '@angular/router';
-
-import { CanMatchFn, Router, UrlTree } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthService } from '@auth/services/auth.service';
 import { map, take } from 'rxjs/operators';
-import {catchError, of} from 'rxjs'; // Ensure correct import path
-export const reverseAuthGuard: CanActivateFn = (route, state) => {
-
+import { catchError, of } from 'rxjs'; // Ensure correct import path
+export const reverseAuthGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
   return authService.checkSession().pipe(
-
     take(1),
     map((user) => {
       /*
@@ -23,9 +19,7 @@ export const reverseAuthGuard: CanActivateFn = (route, state) => {
       /*
        * No authenticated user.
        */
-      return router.createUrlTree([
-        '/dashboard',
-      ]);
+      return router.createUrlTree(['/dashboard']);
     }),
     catchError(() => {
       /*
@@ -37,7 +31,7 @@ export const reverseAuthGuard: CanActivateFn = (route, state) => {
        * This is the ONLY place responsible for
        * authentication-driven navigation.
        */
-      return of(router.createUrlTree(['/dashboard',]),);
+      return of(router.createUrlTree(['/dashboard']));
     }),
   );
 };

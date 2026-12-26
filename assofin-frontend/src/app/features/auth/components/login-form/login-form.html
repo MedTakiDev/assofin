@@ -13,9 +13,10 @@
         pInputText
         placeholder="username@gmail.com"
         type="email"
-        variant="filled"/>
+        variant="filled"
+      />
       <p-inputicon>
-        <svg data-p-icon="user"/>
+        <svg data-p-icon="user" />
       </p-inputicon>
     </p-iconfield>
   </div>
@@ -28,7 +29,8 @@
         formControlName="password"
         id="password"
         pInputPassword
-        placeholder="Password"/>
+        placeholder="Password"
+      />
 
       <p-inputicon (click)="toggleMask()" style="cursor: pointer">
         @if (mask()) {
@@ -42,18 +44,12 @@
   </div>
 
   <div class="form-fields-container">
-    <button
-      [disabled]="loginForm.invalid"
-      class="large-form-button"
-      pButton
-      type="submit">
+    <button [disabled]="loginForm.invalid" class="large-form-button" pButton type="submit">
       Sign In
     </button>
   </div>
 
   <div class="Oauth2">
-
     <span>Don’t have an account yet? Contact your association administrators</span>
-
   </div>
 </form>

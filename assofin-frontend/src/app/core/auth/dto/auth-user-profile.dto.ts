@@ -16,7 +16,6 @@ export type AppPermission =
   | 'user:update' // 👈 Evaluated by the Component Layer
   | 'user:delete'; // 👈 Evaluated by the Component Layer
 
-
 /**
  * The body of GET /users/me, exactly as the back end sends it (UserProfileResponseDTO, BUG-05).
  * `firstname` and `lastname` may be null (e.g. the bootstrap admin). `permissions` is sorted.

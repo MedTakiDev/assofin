@@ -1,13 +1,11 @@
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
-import {messageSeverity, NotificationService} from '@core/services/notification.service';
+import { messageSeverity, NotificationService } from '@core/services/notification.service';
 import { toApiProblem } from '@core/models/api-problem';
 
-export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
-
+export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const notificationService = inject(NotificationService);
 
@@ -36,7 +34,6 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
         // ======================================================
 
         case 401:
-
           /*
            * IMPORTANT:
            *
@@ -59,8 +56,7 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
         case 403:
           notificationService.show({
             severity: messageSeverity.error,
-            summary:
-              'Access Denied: Insufficient authorization permissions.',
+            summary: 'Access Denied: Insufficient authorization permissions.',
           });
           break;
 
@@ -71,8 +67,7 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
         case 503:
           notificationService.show({
             severity: messageSeverity.error,
-            summary:
-              'Internal service failure. Our engineers are investigating.',
+            summary: 'Internal service failure. Our engineers are investigating.',
             // The same id is in the server log: users can quote it to support.
             detail: problem?.errorId ? `Reference: ${problem.errorId}` : undefined,
           });
@@ -84,8 +79,7 @@ export const errorInterceptor: HttpInterceptorFn = (req,next,) => {
         case 0:
           notificationService.show({
             severity: messageSeverity.warning,
-            summary:
-              'Network error detected. Check your internet connection.',
+            summary: 'Network error detected. Check your internet connection.',
           });
           break;
 

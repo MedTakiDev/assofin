@@ -1,7 +1,10 @@
 <div class="auth-panel">
   <!-- A div, not a form: LoginForm has its own <form>, and forms can't be nested (FE-09). -->
   <div class="auth-form">
-    <app-login-form (submitLogin)="onLogin($event)"/>
+    <app-login-form (submitLogin)="onLogin($event)" />
+    <!-- Always present, so screen readers announce the message when it appears (FE-08). -->
+    <p class="form-error" aria-live="polite">{{ errorMessage() }}</p>
   </div>
-  <img alt="avatar-1" class="panel-img" src="/img/auth-side-image2.png">
+  <!-- Decorative: empty alt, screen readers skip it. -->
+  <img alt="" class="panel-img" src="/img/auth-side-image2.png" />
 </div>

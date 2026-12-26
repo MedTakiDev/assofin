@@ -19,11 +19,15 @@ describe('ApiProblem', () => {
   });
 
   it('reads the problem from an HttpErrorResponse or from an unwrapped body', () => {
-    expect(toApiProblem(new HttpErrorResponse({ status: 404, error: problem }))?.code).toBe('ENTITY_NOT_FOUND');
+    expect(toApiProblem(new HttpErrorResponse({ status: 404, error: problem }))?.code).toBe(
+      'ENTITY_NOT_FOUND',
+    );
     expect(toApiProblem(problem)?.detail).toBe('Role with id 5 not found');
   });
 
   it('returns null when there is no problem body (network error)', () => {
-    expect(toApiProblem(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') }))).toBeNull();
+    expect(
+      toApiProblem(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })),
+    ).toBeNull();
   });
 });
