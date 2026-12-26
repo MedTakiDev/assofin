@@ -36,6 +36,9 @@ services:
     container_name: ${REDIS_CONTAINER_NAME}
     restart: unless-stopped
     # A password is required, and appendonly keeps the sessions across a restart.
+    # The password on this command line is not in the host's process list: Redis overwrites its
+    # arguments, so `ps` shows "redis-server *:6379" (checked, SEC-08). `docker inspect` shows it,
+    # as it shows every environment variable here; whoever can run it already controls Docker.
     command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes" ]
     environment:
       # redis-cli reads the password from here, so the healthcheck doesn't put it on the command line.

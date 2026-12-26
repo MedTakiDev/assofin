@@ -24,8 +24,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [SEC-09](#sec-09-jwt-hardening) | A6 | `01d61bd` | ✅ DONE |
 | [AUTH-01](#auth-01-refresh-tokens-with-rotation-in-redis) | A6 | `db3bf4e`, `6662806` | ✅ DONE (back end) |
 | [AUTH-02](#auth-02-signed-versioned-refresh-tokens-one-redis-record-per-session) | A6 | `bd28e2b` | ✅ DONE |
+| [SEC-08](#sec-08-secret-related-logging-and-exposure) | A6 | checked, compose comment | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-06 → SEC-08. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2013,3 +2014,43 @@ A **temporary experiment** checked the one outage path the permanent tests don't
 ### What's next
 
 SEC-06 (rate limiting, which will also reuse Redis) and SEC-08, to finish stage A6. Silent refresh in Angular comes in stage B5, following section 13 of `refresh token explained.md`.
+
+---
+
+## SEC-08: Secret-related logging and exposure
+
+> Stage A6 of the back-end plan (section 8). Closed 2026-12-26 without new code: the three steps of the prompt had already been done by other commits. This step checked them, measured one exposure the prompt didn't name, and added a comment to `compose.yaml`.
+
+### The problem
+
+A secret can leak without any attack, simply by being written where too many people can read it:
+- a debug class logged the length of the Redis password at startup (it narrows guessing, and is noise in every log);
+- the Redis healthcheck ran `redis-cli -a <password>`, putting the password in the process list and in `docker inspect`;
+- the database ports were published on every network interface, and Docker publishes ports **past the host firewall**: anyone on the same network could reach PostgreSQL.
+
+### What was already done
+
+| Step | Done by |
+|---|---|
+| `RedisDebugConfig` deleted; no log line prints anything derived from a secret (searched all of `src/main`) | Phase 1 |
+| Healthcheck reads the password from `REDISCLI_AUTH`, runs `redis-cli ping` | AUTH-01, `db3bf4e` |
+| Every port bound to `127.0.0.1` (Postgres, Redis, MailDev UI and SMTP) | CFG-03, `a97068c` |
+
+### What the check found
+
+The Redis **server** itself receives its password on the command line (`--requirepass ${REDIS_PASSWORD}`), which the prompt didn't mention. Rather than assume, it was measured: a throwaway `redis:8.10.2-alpine` container started with a fake password, then removed.
+
+| Where | Visible? |
+|---|---|
+| Host `ps`, `/proc/<pid>/cmdline` | No. Redis overwrites its own arguments; they read `redis-server *:6379` |
+| `docker inspect` | Yes, in `Args` |
+
+### Decision: accept, and write it down
+
+`docker inspect` shows every container's environment variables too, so `POSTGRES_PASSWORD` and `REDISCLI_AUTH` are already there. On Linux, whoever may run `docker inspect` controls Docker and therefore the machine. Moving the password into a generated config file would hide it from **nobody new**, and would mean wrapping the image's entrypoint, which is what drops root privileges before Redis starts: more risk than gain.
+
+The measurement is recorded in a comment next to the line in `compose.yaml`, so nobody "fixes" it later on the belief that `ps` shows it. For production, the advice goes to OPS-01: give secrets to containers as files (Docker or orchestrator secrets), not as environment variables.
+
+### What's next
+
+SEC-06 (limits on login and refresh attempts, counted in Redis), the last step of stage A6.

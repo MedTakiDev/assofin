@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 34 done · 7 partial · 15 open · 2 obsolete · 1 deferred (updated 2026-12-26: AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 35 done · 6 partial · 15 open · 2 obsolete · 1 deferred (updated 2026-12-26: SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -44,7 +44,7 @@
 | [SEC-05](#sec-05) | ✅ DONE | Commit `0dc6d1f`, with 30 new tests. |
 | [SEC-06](#sec-06) | ⬜ OPEN | Only `/auth/login` applies now. Do it after Redis returns. |
 | [SEC-07](#sec-07) | ⬜ OPEN | Still open. Depends on the dev proxy from FE-06. |
-| [SEC-08](#sec-08) | 🟡 PARTIAL | `RedisDebugConfig` is gone. Port binding is still open. |
+| [SEC-08](#sec-08) | ✅ DONE | All three steps were already in the code (Phase 1, `a97068c`, `db3bf4e`); checked and closed 2026-12-26. The server's `--requirepass` was measured: hidden from `ps`, visible only in `docker inspect`, like every env var (accepted, commented in `compose.yaml`). |
 | [SEC-09](#sec-09) | ✅ DONE | `01d61bd`: key checked once at startup, `iss`/`aud` required, `jti`, 30s skew, identity-only claims, `Clock`. Refresh tokens in AUTH-01. |
 | [BUG-01](#bug-01) | ✅ DONE | Auditing works (`e6c0248`). Improvements done in `bbbeda6`: `AuditableEntity`, `Instant`, a `Clock`-backed time source, `createdBy`/`updatedBy`. |
 | [BUG-02](#bug-02) | ✅ DONE | `RoleInitializer` + `AdminUserInitializer`, tested. |
@@ -784,7 +784,23 @@ Document the decision in an ADR (docs/adr/0001-csrf-with-cookie-jwt.md).
 <a id="sec-08"></a>
 ### SEC-08 🟡 Secret-related logging and exposure
 
-> **🟡 PARTIAL** · `RedisDebugConfig` is gone. Port binding is still open.
+> **✅ DONE** (2026-12-26) · No new code: the three steps were already done by other commits; this closes the issue after checking them, plus one comment in `compose.yaml`.
+>
+> | Step | Result | Where |
+> |---|---|---|
+> | 1. Remove `RedisDebugConfig` | ✅ Deleted. No log line anywhere prints a password, a secret or anything derived from one (searched every `log`/`println` in `src/main`) | Phase 1 |
+> | 2. Healthcheck without `redis-cli -a` | ✅ `REDISCLI_AUTH: ${REDIS_PASSWORD}` and `redis-cli ping` | `db3bf4e` (AUTH-01) |
+> | 3. Ports on `127.0.0.1` | ✅ Postgres, Redis and both MailDev ports, with a comment explaining why (Docker publishes past the host firewall) | `a97068c` (CFG-03) |
+>
+> **Found while checking, not in the prompt:** the Redis **server** receives its password on the command line (`--requirepass ${REDIS_PASSWORD}`). Measured with a throwaway `redis:8.10.2-alpine` container and a fake password:
+>
+> | Where | Password visible? |
+> |---|---|
+> | Host `ps`, `/proc/<pid>/cmdline` | **No**: Redis overwrites its arguments; they read `redis-server *:6379` |
+> | `docker inspect` (`Args`) | Yes |
+>
+> **Accepted, not changed:** `docker inspect` also shows every environment variable (`POSTGRES_PASSWORD`, `REDISCLI_AUTH`), and whoever may run it controls Docker, which is root on Linux. Moving the password to a generated config file would hide it from nobody new, and would mean wrapping the image's entrypoint, which drops root privileges. A comment in `compose.yaml` records the measurement, so the line isn't "fixed" by mistake. For production (OPS-01): pass secrets as files (Docker or orchestrator secrets), not environment variables.
+>
 
 **Correction:** step 1 is done (the class was deleted in Phase 1). Step 3 is still open: `compose.yaml` publishes `"${POSTGRES_PORT}:5432"` on every interface. Step 2 **comes back** when Redis returns: use `REDISCLI_AUTH`, never `redis-cli -a`.
 
@@ -2730,7 +2746,7 @@ release rolls back by itself.
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
-| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, [SEC-06](#sec-06), [SEC-08](#sec-08) |
+| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, ~~[SEC-08](#sec-08)~~ ✅, [SEC-06](#sec-06) |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.
