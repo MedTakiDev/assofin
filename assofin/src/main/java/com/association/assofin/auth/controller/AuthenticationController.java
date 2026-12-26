@@ -8,6 +8,7 @@ import com.association.assofin.auth.service.IssuedTokens;
 import com.association.assofin.shared.error.BusinessErrorCodes;
 import com.association.assofin.shared.error.ProblemDetails;
 import com.association.assofin.shared.security.cookie.AuthCookieService;
+import com.association.assofin.shared.security.refresh.IssuedRefreshToken;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -77,7 +78,7 @@ public class AuthenticationController {
     }
 
     /**
-     * Ends the session on the server (the refresh token's whole family) and clears both cookies. The
+     * Ends the session of the refresh token on the server (any version of it) and clears both cookies. The
      * cookies are cleared first, so they go even when the server can't confirm the revocation (503
      * {@code SESSION_REVOCATION_UNAVAILABLE}: the error response keeps the headers already set).
      */
@@ -91,7 +92,7 @@ public class AuthenticationController {
     /** Access cookie first: tests and clients reading a single Set-Cookie header get the JWT one. */
     private void setSessionCookies(HttpServletResponse response, IssuedTokens tokens) {
         addCookie(response, authCookieService.createAccessTokenCookie(tokens.accessToken()));
-        String refreshToken = tokens.refreshToken();
+        IssuedRefreshToken refreshToken = tokens.refreshToken();
         addCookie(
                 response,
                 refreshToken != null

@@ -10,10 +10,11 @@ Association financial management: a Spring Boot 4 / Java 21 API (`assofin/`) and
 # 1. Create your local settings
 cp .env.example .env
 
-# 2. Generate a JWT key and paste it into JWT_SECRET_KEY in .env
+# 2. Generate two different JWT keys: one for JWT_SECRET_KEY, one for JWT_REFRESH_SECRET in .env
+openssl rand -base64 32
 openssl rand -base64 32
 
-# 3. Start PostgreSQL and MailDev and wait until they are healthy (they keep running until "docker compose stop")
+# 3. Start PostgreSQL, Redis and MailDev and wait until they are healthy (they keep running until "docker compose stop")
 docker compose up -d --wait
 ```
 
@@ -73,6 +74,7 @@ Production has no `.env`. The deployment platform injects these as real environm
 | `POSTGRES_USER` | Yes | `assofin` |
 | `POSTGRES_PASSWORD` | Yes | (secret) |
 | `JWT_SECRET_KEY` | Yes | (secret, `openssl rand -base64 32`) |
+| `JWT_REFRESH_SECRET` | Yes | (secret, another `openssl rand -base64 32`; not the same as `JWT_SECRET_KEY`) |
 | `JWT_EXPIRATION` | Yes | `15m` (the refresh token renews it) |
 | `REDIS_HOST` | Yes | `redis.internal` |
 | `REDIS_PORT` | No, default `6379` | `6379` |

@@ -8,6 +8,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.IncorrectClaimException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
@@ -17,13 +18,22 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** SEC-09: what the token contains, and every way a token is refused. No Spring context. */
+/**
+ * SEC-09: what the access token contains, and every way it is refused. AUTH-02: the same for the
+ * refresh token, and that neither kind is ever accepted as the other. No Spring context.
+ */
 class JwtServiceTest {
+
+    private static final String REFRESH_KEY =
+            Base64.getEncoder().encodeToString("a-32-byte-test-only-refresh-key!".getBytes());
+    private static final Instant SESSION_END = Instant.parse("2027-01-01T10:00:00Z");
 
     private static final String KEY = Base64.getEncoder().encodeToString("a-32-byte-test-only-signing-key!".getBytes());
     private static final String OTHER_KEY =
@@ -36,7 +46,7 @@ class JwtServiceTest {
 
     private static JwtService service(String key, String issuer, String audience, Instant now) {
         return new JwtService(
-                new JwtProperties(key, LIFETIME, issuer, audience, Duration.ofSeconds(30)),
+                new JwtProperties(key, LIFETIME, issuer, audience, Duration.ofSeconds(30), REFRESH_KEY, null),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -155,8 +165,177 @@ class JwtServiceTest {
 
     @Test
     void thePropertiesNeverPrintTheKey() {
-        assertThat(new JwtProperties(KEY, LIFETIME, "assofin", "assofin-web", null).toString())
+        assertThat(new JwtProperties(KEY, LIFETIME, "assofin", "assofin-web", null, REFRESH_KEY, null).toString())
                 .doesNotContain(KEY)
-                .contains("clockSkew=PT30S");
+                .doesNotContain(REFRESH_KEY)
+                .contains("clockSkew=PT30S")
+                .contains("refreshAudience=assofin-refresh");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Refresh token (AUTH-02)
+    // ---------------------------------------------------------------------------------------------
+
+    private static final RefreshTokenClaims CLAIMS =
+            new RefreshTokenClaims("jane@example.org", "session-1", 5, "token-5", SESSION_END);
+
+    @Test
+    void aRefreshTokenRoundTrips() {
+        String token = at(T0).generateRefreshToken(CLAIMS);
+
+        assertThat(at(T0).validateRefreshToken(token)).isEqualTo(CLAIMS);
+    }
+
+    @Test
+    void aRefreshTokenIsTypedAndCarriesTheSessionNotTheUserId() {
+        var jws = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(REFRESH_KEY)))
+                .clock(() -> Date.from(T0))
+                .build()
+                .parseSignedClaims(at(T0).generateRefreshToken(CLAIMS));
+
+        assertThat(jws.getHeader().getType()).isEqualTo("rt+jwt");
+        assertThat(jws.getHeader().getAlgorithm()).isEqualTo("HS256");
+        assertThat(jws.getPayload().keySet())
+                .containsExactlyInAnyOrder("jti", "iss", "aud", "sub", "sid", "version", "iat", "exp");
+        assertThat(jws.getPayload().getAudience()).containsExactly("assofin-refresh");
+        assertThat(jws.getPayload().getExpiration().toInstant()).isEqualTo(SESSION_END);
+    }
+
+    @Test
+    void anAccessTokenIsNeverAcceptedAsARefreshToken() {
+        String access = at(T0).generateToken(JANE);
+
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(access)).isInstanceOf(SignatureException.class);
+    }
+
+    @Test
+    void aRefreshTokenIsNeverAcceptedAsAnAccessToken() {
+        String refresh = at(T0).generateRefreshToken(CLAIMS);
+
+        assertThatThrownBy(() -> at(T0).extractUsername(refresh)).isInstanceOf(SignatureException.class);
+    }
+
+    @Test
+    void aTamperedRefreshTokenIsRefused() {
+        String[] parts = at(T0).generateRefreshToken(CLAIMS).split("\\.");
+        String payload = new String(Base64.getUrlDecoder().decode(parts[1])).replace("\"version\":5", "\"version\":6");
+        String tampered = parts[0] + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes()) + "." + parts[2];
+
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(tampered)).isInstanceOf(SignatureException.class);
+    }
+
+    @Test
+    void aRefreshTokenIsRefusedAfterItsEndWithoutClockTolerance() {
+        String token = at(T0).generateRefreshToken(CLAIMS);
+
+        assertThat(at(SESSION_END).validateRefreshToken(token)).isEqualTo(CLAIMS);
+        // The access token has 30 s of tolerance; the refresh token none: its exp is the session's end.
+        assertThatThrownBy(() -> at(SESSION_END.plusSeconds(1)).validateRefreshToken(token))
+                .isInstanceOf(ExpiredJwtException.class);
+    }
+
+    @Test
+    void aRefreshSignedTokenWithoutTheRefreshTypeIsRefused() {
+        String untyped = refreshSigned(null, validRefreshClaims());
+
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(untyped)).isInstanceOf(UnsupportedJwtException.class);
+    }
+
+    @Test
+    void aRefreshSignedTokenForTheAccessAudienceIsRefused() {
+        Map<String, Object> claims = validRefreshClaims();
+        claims.put("aud", "assofin-web");
+
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(refreshSigned("rt+jwt", claims)))
+                .isInstanceOf(IncorrectClaimException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "9007199254740992", "\"5\"", "5.5"})
+    void aRefreshTokenWithAnInvalidVersionIsRefused(String version) {
+        Map<String, Object> claims = validRefreshClaims();
+        claims.put(
+                "version",
+                version.startsWith("\"")
+                        ? version.substring(1, version.length() - 1)
+                        : version.contains(".")
+                                ? (Object) Double.parseDouble(version)
+                                : (Object) Long.parseLong(version));
+
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(refreshSigned("rt+jwt", claims)))
+                .isInstanceOf(MalformedJwtException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sid", "sub", "jti"})
+    void aRefreshTokenWithoutARequiredClaimIsRefused(String claim) {
+        Map<String, Object> claims = validRefreshClaims();
+        claims.remove(claim);
+
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(refreshSigned("rt+jwt", claims)))
+                .isInstanceOf(MalformedJwtException.class);
+    }
+
+    @Test
+    void anOversizedOrBlankRefreshTokenIsRefusedBeforeParsing() {
+        assertThatThrownBy(() -> at(T0).validateRefreshToken("x".repeat(5000)))
+                .isInstanceOf(MalformedJwtException.class);
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(" ")).isInstanceOf(MalformedJwtException.class);
+        assertThatThrownBy(() -> at(T0).validateRefreshToken("garbage")).isInstanceOf(MalformedJwtException.class);
+    }
+
+    @Test
+    void theRefreshKeyMustDifferFromTheAccessKey() {
+        assertThatThrownBy(() -> new JwtService(
+                        new JwtProperties(KEY, LIFETIME, "assofin", "assofin-web", null, KEY, null),
+                        Clock.fixed(T0, ZoneOffset.UTC)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("refresh-secret-key must differ");
+    }
+
+    @Test
+    void aWeakRefreshKeyStopsTheStartup() {
+        String weak = Base64.getEncoder().encodeToString(new byte[16]);
+
+        assertThatThrownBy(() -> new JwtService(
+                        new JwtProperties(KEY, LIFETIME, "assofin", "assofin-web", null, weak, null),
+                        Clock.fixed(T0, ZoneOffset.UTC)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("refresh-secret-key must be at least 256 bits");
+    }
+
+    @Test
+    void theRefreshAudienceMustDifferFromTheAccessAudience() {
+        assertThatThrownBy(() ->
+                        new JwtProperties(KEY, LIFETIME, "assofin", "assofin-web", null, REFRESH_KEY, "assofin-web"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("refresh-audience must differ");
+    }
+
+    /** The claims of a valid refresh token, to change one at a time. */
+    private static Map<String, Object> validRefreshClaims() {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("jti", "token-1");
+        claims.put("iss", "assofin");
+        claims.put("aud", "assofin-refresh");
+        claims.put("sub", "jane@example.org");
+        claims.put("sid", "session-1");
+        claims.put("version", 1L);
+        claims.put("iat", Date.from(T0));
+        claims.put("exp", Date.from(SESSION_END));
+        return claims;
+    }
+
+    /** A token signed with the real refresh key, with any header type and claims. */
+    private static String refreshSigned(String type, Map<String, Object> claims) {
+        var builder = Jwts.builder();
+        if (type != null) {
+            builder.header().type(type).and();
+        }
+        return builder.claims(claims)
+                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(REFRESH_KEY)), Jwts.SIG.HS256)
+                .compact();
     }
 }

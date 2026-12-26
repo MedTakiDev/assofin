@@ -5,6 +5,8 @@ import com.association.assofin.shared.error.SessionRevocationUnavailableExceptio
 import com.association.assofin.shared.error.SessionStoreUnavailableException;
 import com.association.assofin.shared.security.AuthenticatedUser;
 import com.association.assofin.shared.security.jwt.JwtService;
+import com.association.assofin.shared.security.jwt.RefreshTokenClaims;
+import com.association.assofin.shared.security.refresh.IssuedRefreshToken;
 import com.association.assofin.shared.security.refresh.RefreshTokenService;
 import com.association.assofin.shared.security.refresh.RefreshTokenService.Rotation;
 import java.util.Optional;
@@ -19,8 +21,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 /**
- * Login, session renewal and logout (AUTH-01). The access token is a short JWT checked without any
- * store; the refresh token is opaque, rotated on every use and kept (hashed) in Redis.
+ * Login, session renewal and logout. The access token is a short JWT checked by the filter without
+ * Redis (the user is read from PostgreSQL on each request). The refresh token is a JWT of its own kind,
+ * rotated on every use, whose session lives in Redis (AUTH-01, AUTH-02).
  */
 @Slf4j
 @Service
@@ -30,6 +33,15 @@ public class AuthenticationService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final UserDetailsService userDetailsService;
+
+    /** What {@link #refresh} gives back. */
+    public sealed interface RefreshResult {
+
+        record Renewed(IssuedTokens tokens) implements RefreshResult {}
+
+        /** See {@link Rotation.Refused#concurrent()}. */
+        record Refused(boolean concurrent) implements RefreshResult {}
+    }
 
     public IssuedTokens authenticate(AuthenticationRequestDTO authenticationRequest) {
         var auth = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(
@@ -45,9 +57,10 @@ public class AuthenticationService {
 
     /**
      * A Redis outage must not lock everyone out: the login then succeeds with an access token only,
-     * and the session ends when that token expires. Logged as an error, because it is one.
+     * and the session ends when that token expires. Only an outage does this: any other failure (a bug,
+     * a bad configuration) fails the login.
      */
-    private @Nullable String issueRefreshToken(AuthenticatedUser user) {
+    private @Nullable IssuedRefreshToken issueRefreshToken(AuthenticatedUser user) {
         try {
             return refreshTokenService.issue(user.id(), user.email());
         } catch (SessionStoreUnavailableException e) {
@@ -57,74 +70,77 @@ public class AuthenticationService {
     }
 
     /**
-     * Rotates the refresh token and issues a fresh access token. The user is then reloaded, so a user
-     * disabled, locked or deleted since the login can't renew a session: that session is revoked.
-     *
-     * <p><b>Known limit, kept on purpose:</b> the user is reloaded <i>after</i> the rotation. If the
-     * database fails at that moment, the presented token is already spent and the user must sign in
-     * again. Checking first would need an extra Redis read to find the email, which AUTH-02 makes
-     * unnecessary (its signed refresh token carries it).
+     * Renews the session (AUTH-02), in this order:
+     * <ol>
+     *   <li>verify the refresh token (signature, kind, claims); an invalid one is refused without
+     *       reading Redis, so it can't affect any session;
+     *   <li>reload the user by the verified email, <b>before</b> rotating: a database failure here
+     *       propagates and leaves the token usable. A user disabled, locked or deleted has the session
+     *       ended. An email that now belongs to another id gets a mismatch from Redis (the session's
+     *       owner is stored as an id): refused, and the session can't move to that account;
+     *   <li>prepare the new access token, then rotate in one atomic Redis step. Only a successor Redis
+     *       confirmed is returned.
+     * </ol>
+     * The database check and the Redis step are not one transaction: a user disabled between the two
+     * still gets one renewal, and is refused at the next request (the filter reloads the user).
      */
     public RefreshResult refresh(@Nullable String refreshToken) {
-        return switch (refreshTokenService.rotate(refreshToken)) {
+        Optional<RefreshTokenClaims> verified = refreshTokenService.verify(refreshToken);
+        if (verified.isEmpty()) {
+            return new RefreshResult.Refused(false);
+        }
+        RefreshTokenClaims claims = verified.get();
+        Optional<AuthenticatedUser> user = activeUser(claims);
+        if (user.isEmpty()) {
+            refreshTokenService.revoke(claims);
+            return new RefreshResult.Refused(false);
+        }
+        String accessToken = jwtService.generateToken(user.get());
+        return switch (refreshTokenService.rotate(
+                claims, refreshToken, user.get().id())) {
+            case Rotation.Renewed renewed ->
+                new RefreshResult.Renewed(new IssuedTokens(accessToken, renewed.refreshToken()));
             case Rotation.Refused refused -> new RefreshResult.Refused(refused.concurrent());
-            case Rotation.Renewed renewed -> {
-                Optional<UserDetails> user = activeUser(renewed);
-                if (user.isEmpty()) {
-                    refreshTokenService.revoke(renewed.refreshToken());
-                    yield new RefreshResult.Refused(false);
-                }
-                yield new RefreshResult.Renewed(
-                        new IssuedTokens(jwtService.generateToken(user.get()), renewed.refreshToken()));
-            }
         };
     }
 
     /**
-     * Logout: ends the session in the store. Clearing the cookies is the controller's part, done before
-     * this call. Without a refresh token (no session, or one opened while Redis was down) there is
-     * nothing to revoke. When the store can't confirm the revocation, this throws: logout must not
-     * report success while a copied refresh token could still renew the session.
+     * Logout: ends the session of a genuine refresh token (any version of it). Clearing the cookies is
+     * the controller's part, done before this call. Without a genuine token (none, forged, or expired,
+     * which means the session is over anyway) there is nothing to revoke, and nothing from the token is
+     * trusted. When the store can't confirm the revocation, this throws: logout must not report success
+     * while a copied refresh token could still renew the session.
      *
      * @throws SessionRevocationUnavailableException when the session store can't be reached
      */
     public void logout(@Nullable String refreshToken) {
+        Optional<RefreshTokenClaims> verified = refreshTokenService.verify(refreshToken);
+        if (verified.isEmpty()) {
+            return;
+        }
         try {
-            refreshTokenService.revoke(refreshToken);
+            refreshTokenService.revoke(verified.get());
         } catch (SessionStoreUnavailableException e) {
             throw new SessionRevocationUnavailableException(e.getCause());
         }
     }
 
     /**
-     * The session's user, reloaded from the database, if it still exists and may still sign in.
+     * The session's user, reloaded from the database, if it still exists and may still sign in. The id
+     * is compared with the session's owner by the rotation script.
      */
-    private Optional<UserDetails> activeUser(Rotation.Renewed renewed) {
+    private Optional<AuthenticatedUser> activeUser(RefreshTokenClaims claims) {
         UserDetails user;
         try {
-            user = userDetailsService.loadUserByUsername(renewed.email());
+            user = userDetailsService.loadUserByUsername(claims.email());
         } catch (UsernameNotFoundException e) {
-            log.debug("Refresh refused: the session's user no longer exists [userId={}]", renewed.userId());
+            log.debug("Refresh refused: the session's user no longer exists [session={}]", claims.sessionId());
             return Optional.empty();
         }
-        boolean sameUser = user instanceof AuthenticatedUser principal && principal.id() == renewed.userId();
-        if (!sameUser || !user.isEnabled() || !user.isAccountNonLocked()) {
-            log.debug("Refresh refused: the user is disabled, locked or changed [userId={}]", renewed.userId());
+        if (!(user instanceof AuthenticatedUser principal) || !user.isEnabled() || !user.isAccountNonLocked()) {
+            log.debug("Refresh refused: the user is disabled or locked [session={}]", claims.sessionId());
             return Optional.empty();
         }
-        return Optional.of(user);
-    }
-
-    /**
-     * What {@link #refresh} gives back.
-     */
-    public sealed interface RefreshResult {
-
-        record Renewed(IssuedTokens tokens) implements RefreshResult {}
-
-        /**
-         * See {@link Rotation.Refused#concurrent()}.
-         */
-        record Refused(boolean concurrent) implements RefreshResult {}
+        return Optional.of(principal);
     }
 }

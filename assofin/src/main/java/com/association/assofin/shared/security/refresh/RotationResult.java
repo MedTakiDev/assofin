@@ -1,29 +1,33 @@
 package com.association.assofin.shared.security.refresh;
 
-import org.jspecify.annotations.Nullable;
-
-/** What {@link RefreshTokenStore#rotate} did. */
+/** What {@link RefreshTokenStore#rotate} did (AUTH-02). One reason per row of the answer table. */
 public sealed interface RotationResult {
 
-    /** The old token is now spent; the new one is active in the same family. */
-    record Rotated(String familyId, long userId, String email) implements RotationResult {}
+    /** The presented token was the current one; the successor is now current, at {@code newVersion}. */
+    record Rotated(long newVersion) implements RotationResult {}
 
-    /** Nothing changed (except for {@link Reason#REUSE}, which ended the family). */
-    record Rejected(
-            Reason reason,
-            @Nullable String familyId,
-            @Nullable Long userId) implements RotationResult {}
+    /** Nothing was issued. Only {@link Reason#REUSE} changed anything: it ended the session. */
+    record Rejected(Reason reason) implements RotationResult {}
 
     enum Reason {
-        /** Unknown token, or unused for longer than the idle lifetime. */
+        /** No session: never existed, logged out, revoked, or unused past the idle limit. Never recreated. */
         UNKNOWN,
-        /** The family was ended: logout, reuse, or every session of the user revoked. */
-        REVOKED,
-        /** The family reached its absolute lifetime. */
+        /** The session reached its absolute end. */
         EXPIRED,
-        /** Already rotated a moment ago: a concurrent refresh (two tabs) won. The family stays alive. */
+        /**
+         * The exact previous token, within the grace window after its rotation: a concurrent refresh
+         * (two tabs) won. Nothing changes, not even the TTL.
+         */
         RACE,
-        /** Already rotated, and sent again after the grace window: likely a stolen token. Family ended. */
-        REUSE
+        /**
+         * A genuine older token came back: the previous one after the grace window, or any older
+         * version. Someone kept a copy, so the session was ended.
+         */
+        REUSE,
+        /**
+         * Doesn't match the session: another owner or end, a future version, or the right version
+         * with another hash. Refused without ending the session, which a valid token still controls.
+         */
+        MISMATCH
     }
 }

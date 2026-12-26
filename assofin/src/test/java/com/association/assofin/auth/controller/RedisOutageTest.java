@@ -10,10 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import com.association.assofin.shared.security.jwt.JwtService;
+import com.association.assofin.shared.security.jwt.RefreshTokenClaims;
 import com.association.assofin.shared.security.refresh.RefreshTokenProperties;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -89,7 +93,7 @@ class RedisOutageTest {
     @Test
     void refreshAnswers503WithoutInternalDetails() throws Exception {
         MockHttpServletResponse response = mockMvc.perform(
-                        post("/auth/refresh").cookie(new Cookie(refreshCookie.cookieName(), "some-token")))
+                        post("/auth/refresh").cookie(new Cookie(refreshCookie.cookieName(), genuineRefreshToken())))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("SESSION_STORE_UNAVAILABLE"))
                 .andExpect(jsonPath("$.errorId").isNotEmpty())
@@ -121,7 +125,7 @@ class RedisOutageTest {
     @Test
     void logoutClearsTheCookiesButAnswers503BecauseTheRevocationIsUnconfirmed() throws Exception {
         MockHttpServletResponse response = mockMvc.perform(
-                        post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), "some-token")))
+                        post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), genuineRefreshToken())))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("SESSION_REVOCATION_UNAVAILABLE"))
                 .andExpect(jsonPath("$.errorId").isNotEmpty())
@@ -134,6 +138,26 @@ class RedisOutageTest {
         assertThat(response.getContentAsString())
                 .doesNotContainIgnoringCase("redis")
                 .doesNotContain("renew");
+    }
+
+    @Test
+    void logoutWithAnInvalidRefreshTokenTrustsNothingAndSucceeds() throws Exception {
+        // AUTH-02: an invalid token names no session that could be revoked, so Redis isn't asked.
+        mockMvc.perform(post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), "not-a-jwt")))
+                .andExpect(status().isOk());
+    }
+
+    /**
+     * Validly signed, so the request gets past verification and the user check and reaches Redis: only
+     * then does the outage show. An invalid token would be refused before (401).
+     */
+    private String genuineRefreshToken() {
+        return jwtService.generateRefreshToken(new RefreshTokenClaims(
+                "admin@test.local",
+                "outage-session",
+                1,
+                "outage-token",
+                Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS)));
     }
 
     @Test

@@ -119,8 +119,14 @@ application:
       # application, even one sharing the key, is refused. Change them per deployment if you like.
       issuer: ${JWT_ISSUER:assofin}
       audience: ${JWT_AUDIENCE:assofin-web}
-      # Tolerance for servers whose clocks differ slightly.
+      # Tolerance for servers whose clocks differ slightly. Access tokens only: a refresh token's
+      # exp is the session's hard end, checked without tolerance.
       clock-skew: 30s
+      # AUTH-02: the refresh token is a JWT of its own kind, signed with its own key (startup fails if
+      # it is missing, weak, or equal to secret-key) and accepted only for this audience. Changing the
+      # key ends every session.
+      refresh-secret-key: ${JWT_REFRESH_SECRET}
+      refresh-audience: assofin-refresh
   mail:
     # Sender of every email. Must belong to a domain the SMTP server may send for (SPF, DKIM).
     from: ${MAIL_FROM}

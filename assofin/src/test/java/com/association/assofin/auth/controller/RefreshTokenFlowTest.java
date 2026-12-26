@@ -8,9 +8,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.shared.security.cookie.AuthCookieProperties;
+import com.association.assofin.shared.security.jwt.JwtService;
+import com.association.assofin.shared.security.jwt.RefreshTokenClaims;
 import com.association.assofin.shared.security.refresh.RefreshTokenProperties;
 import com.association.assofin.shared.security.refresh.RefreshTokenService;
+import io.jsonwebtoken.Jwts;
 import jakarta.servlet.http.Cookie;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -55,6 +59,9 @@ class RefreshTokenFlowTest {
     @Autowired
     private StringRedisTemplate redis;
 
+    @Autowired
+    private JwtService jwtService;
+
     @Test
     void loginSetsBothCookiesTheRefreshOneOnlyForTheAuthEndpoints() throws Exception {
         MockHttpServletResponse response = login();
@@ -64,7 +71,9 @@ class RefreshTokenFlowTest {
         assertThat(setCookies.get(1))
                 .startsWith(refreshCookie.cookieName() + "=")
                 .contains("Path=/api/v1/auth")
-                .contains("Max-Age=" + refreshCookie.absoluteTtl().toSeconds())
+                // AUTH-02: the session's end is cut to whole seconds, so 7 days or one second less
+                .containsPattern("Max-Age=(" + refreshCookie.absoluteTtl().toSeconds() + "|"
+                        + (refreshCookie.absoluteTtl().toSeconds() - 1) + ");")
                 .contains("HttpOnly")
                 .contains("Secure")
                 .contains("SameSite=Strict");
@@ -158,7 +167,7 @@ class RefreshTokenFlowTest {
                 email,
                 ADMIN_EMAIL);
         long userId = jdbc.queryForObject("select id from users where email = ?", Long.class, email);
-        String token = refreshTokenService.issue(userId, email);
+        String token = refreshTokenService.issue(userId, email).token();
 
         jdbc.update("update users set enabled = false where email = ?", email);
 
@@ -169,8 +178,62 @@ class RefreshTokenFlowTest {
 
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2).allMatch(c -> c.contains("Max-Age=0"));
         // Revoked, not only refused once: the user has no session left in Redis.
-        assertThat(redis.opsForSet().members("assofin:refresh:user:" + userId)).isEmpty();
+        assertThat(redis.hasKey("assofin:refresh:v2:user:" + userId)).isFalse();
         jdbc.update("delete from users where email = ?", email);
+    }
+
+    // ---- AUTH-02: the two kinds of token are never accepted for each other -----------------------
+
+    @Test
+    void anAccessTokenCannotRefresh() throws Exception {
+        String accessJwt = login().getCookie(accessCookie.name()).getValue();
+
+        refresh(new Cookie(refreshCookie.cookieName(), accessJwt)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aRefreshTokenCannotCallTheApi() throws Exception {
+        String refreshJwt = login().getCookie(refreshCookie.cookieName()).getValue();
+
+        mockMvc.perform(get("/roles").cookie(new Cookie(accessCookie.name(), refreshJwt)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refreshNeedsNoAccessCookieEvenAnExpiredOne() throws Exception {
+        Cookie refresh = login().getCookie(refreshCookie.cookieName());
+        Cookie garbageAccess = new Cookie(accessCookie.name(), "an.expired.or-broken-access-token");
+
+        mockMvc.perform(post("/auth/refresh").cookie(refresh, garbageAccess)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void aForgedTokenNamingARealSessionLeavesThatSessionAlive() throws Exception {
+        Cookie genuine = login().getCookie(refreshCookie.cookieName());
+        RefreshTokenClaims real = jwtService.validateRefreshToken(genuine.getValue());
+        // Same session, a much older version (which would be a reuse if genuine), the wrong key.
+        String forged = Jwts.builder()
+                .header()
+                .type(JwtService.REFRESH_TOKEN_TYPE)
+                .and()
+                .id("forged")
+                .issuer("assofin")
+                .audience()
+                .add("assofin-refresh")
+                .and()
+                .subject(real.email())
+                .claim("sid", real.sessionId())
+                .claim("version", 1)
+                .expiration(Date.from(real.expiresAt()))
+                .signWith(Jwts.SIG.HS256.key().build())
+                .compact();
+
+        refresh(new Cookie(refreshCookie.cookieName(), forged)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/auth/logout").cookie(new Cookie(refreshCookie.cookieName(), forged)))
+                .andExpect(status().isOk());
+
+        // Neither the forged refresh nor the forged logout ended the real session.
+        refresh(genuine).andExpect(status().isNoContent());
     }
 
     private ResultActions refresh(Cookie cookie) throws Exception {

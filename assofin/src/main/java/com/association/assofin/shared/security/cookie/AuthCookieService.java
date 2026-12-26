@@ -1,6 +1,7 @@
 package com.association.assofin.shared.security.cookie;
 
 import com.association.assofin.shared.security.jwt.JwtProperties;
+import com.association.assofin.shared.security.refresh.IssuedRefreshToken;
 import com.association.assofin.shared.security.refresh.RefreshTokenProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,13 +49,12 @@ public class AuthCookieService {
     }
 
     /**
-     * Cookie that stores the refresh token. It lives as long as the session can (the absolute lifetime);
-     * the server decides earlier expiry, so the browser only needs to keep it that long.
+     * Cookie that stores the refresh token (AUTH-02). It lives exactly as long as the session has left,
+     * {@code maxAge} from {@link IssuedRefreshToken}: each rotation shortens it, and it is never a new
+     * full lifetime. The idle limit is enforced by Redis, so the browser needs no earlier expiry.
      */
-    public ResponseCookie createRefreshTokenCookie(String refreshToken) {
-        return refreshCookie(refreshToken)
-                .maxAge(refreshProperties.absoluteTtl())
-                .build();
+    public ResponseCookie createRefreshTokenCookie(IssuedRefreshToken refreshToken) {
+        return refreshCookie(refreshToken.token()).maxAge(refreshToken.maxAge()).build();
     }
 
     /**

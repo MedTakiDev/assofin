@@ -30,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
             "POSTGRES_USER=assofin",
             "POSTGRES_PASSWORD=not-a-real-secret",
             "JWT_SECRET_KEY=dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LTMyLWJ5dGVzISE=",
+            "JWT_REFRESH_SECRET=dGVzdC1vbmx5LXJlZnJlc2gtand0LWtleS0zMi1ieSE=",
             "JWT_EXPIRATION=15m",
             "REDIS_HOST=replaced-by-testcontainers",
             "REDIS_PASSWORD=not-a-real-secret",

@@ -7,45 +7,47 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Redis adapter of {@link RefreshTokenStore} (AUTH-01). Uses Boot's auto-configured
+ * Redis adapter of {@link RefreshTokenStore} (AUTH-02). Boot's auto-configured
  * {@link StringRedisTemplate}, no custom configuration (ARC-03).
  *
- * <p>Keys, all under {@value #PREFIX}:
+ * <p>Keys, all under {@value #PREFIX} (a new namespace: AUTH-01's keys, of other types, can't collide):
  * <ul>
- *   <li>{@code token:<sha256>}: hash {@code family, user, email, abs, state[, rotated]}. An active
- *       token expires after the idle lifetime; a rotated one is kept until the session's absolute end,
- *       so that sending it again is recognized as a reuse.
- *   <li>{@code family:<id>}: hash {@code user, email, abs}; expires at the absolute end. Deleting it
- *       revokes every token of the session at once, without having to find them.
- *   <li>{@code user:<id>}: set of the user's family ids, for "revoke all sessions".
+ *   <li>{@code session:<sid>}: hash {@code userId, version, currentHash, previousHash, rotatedAt,
+ *       absoluteExpiresAt}. One per session, however many rotations. TTL = the idle limit, capped by the
+ *       absolute end. {@code absoluteExpiresAt} is in epoch seconds (as the JWT's {@code exp}),
+ *       {@code rotatedAt} in epoch milliseconds.
+ *   <li>{@code user:<id>}: sorted set of the user's session ids, scored by their absolute end (epoch
+ *       seconds). Ended entries are dropped at each login; an idle-expired one may stay until then, at
+ *       most until its own absolute end. It only serves "revoke all sessions" and never grants anything.
  * </ul>
  *
- * <p>Every change that touches more than one key is a Lua script (src/main/resources/redis): Redis
- * runs a script without interleaving any other command, which makes rotation atomic (the lesson of
- * BUG-07). The scripts build the family and user keys from stored fields, which is fine on a single
- * Redis server but not on Redis Cluster.
+ * <p>Every change is a Lua script (src/main/resources/redis): Redis runs a script without interleaving
+ * any other command, which makes each decision atomic (the lesson of BUG-07). Revoking one session
+ * builds the index key from the stored owner, which works on one Redis server but not on Redis Cluster.
+ *
+ * <p>Atomic is not durable: with {@code appendonly yes}, a crash can lose about the last second of
+ * writes, and restoring a backup brings back the sessions it contains.
  */
-@Slf4j
 @Component
 class RedisRefreshTokenStore implements RefreshTokenStore {
 
-    static final String PREFIX = "assofin:refresh:";
+    static final String PREFIX = "assofin:refresh:v2:";
 
     private static final RedisScript<Long> CREATE = script("refresh-create.lua", Long.class);
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static final RedisScript<List<Object>> ROTATE = (RedisScript) script("refresh-rotate.lua", List.class);
 
-    private static final RedisScript<Long> REVOKE_FAMILY = script("refresh-revoke-family.lua", Long.class);
+    private static final RedisScript<Long> REVOKE_SESSION = script("refresh-revoke-session.lua", Long.class);
     private static final RedisScript<Long> REVOKE_USER = script("refresh-revoke-user.lua", Long.class);
 
     private final StringRedisTemplate redis;
@@ -55,50 +57,56 @@ class RedisRefreshTokenStore implements RefreshTokenStore {
     }
 
     @Override
-    public void create(
-            String tokenHash,
-            String familyId,
-            long userId,
-            String email,
-            Instant absoluteExpiry,
-            Duration tokenTtl,
-            Duration sessionTtl) {
-        call(() -> redis.execute(
+    public void create(NewSession session, Instant now, Duration idleTtl) {
+        long created = call(() -> redis.execute(
                 CREATE,
-                List.of(tokenKey(tokenHash), PREFIX + "family:" + familyId, userKey(userId)),
-                familyId,
-                Long.toString(userId),
-                email,
-                Long.toString(absoluteExpiry.toEpochMilli()),
-                Long.toString(tokenTtl.toMillis()),
-                Long.toString(sessionTtl.toMillis())));
+                List.of(sessionKey(session.sessionId()), userKey(session.userId())),
+                Long.toString(session.userId()),
+                session.tokenHash(),
+                Long.toString(session.absoluteExpiry().getEpochSecond()),
+                Long.toString(now.toEpochMilli()),
+                Long.toString(idleTtl.toMillis()),
+                session.sessionId()));
+        if (created != 1) {
+            // A random 122-bit id already taken, or an end in the past: a bug, never overwrite.
+            throw new IllegalStateException("Refresh session not created (script returned " + created + ")");
+        }
     }
 
     @Override
-    public RotationResult rotate(String oldHash, String newHash, Instant now, Duration idleTtl, Duration reuseGrace) {
+    public RotationResult rotate(RotationRequest request, Instant now, Duration idleTtl, Duration reuseGrace) {
         List<Object> reply = call(() -> redis.execute(
                 ROTATE,
-                List.of(tokenKey(oldHash), tokenKey(newHash)),
+                List.of(sessionKey(request.sessionId()), userKey(request.userId())),
+                Long.toString(request.userId()),
+                Long.toString(request.presentedVersion()),
+                request.presentedHash(),
+                Long.toString(request.absoluteExpiry().getEpochSecond()),
+                request.successorHash(),
                 Long.toString(now.toEpochMilli()),
                 Long.toString(idleTtl.toMillis()),
                 Long.toString(reuseGrace.toMillis()),
-                PREFIX));
+                request.sessionId()));
         String outcome = String.valueOf(reply.getFirst());
         if ("ROTATED".equals(outcome)) {
-            return new RotationResult.Rotated(
-                    String.valueOf(reply.get(1)),
-                    Long.parseLong(String.valueOf(reply.get(2))),
-                    String.valueOf(reply.get(3)));
+            long newVersion = Long.parseLong(String.valueOf(reply.get(1)));
+            if (newVersion != request.presentedVersion() + 1) {
+                throw new IllegalStateException(
+                        "Rotation returned version " + newVersion + " after " + request.presentedVersion());
+            }
+            return new RotationResult.Rotated(newVersion);
         }
-        return new RotationResult.Rejected(
-                RotationResult.Reason.valueOf(outcome),
-                reply.size() > 1 ? String.valueOf(reply.get(1)) : null,
-                reply.size() > 2 ? Long.valueOf(String.valueOf(reply.get(2))) : null);
+        return new RotationResult.Rejected(RotationResult.Reason.valueOf(outcome));
     }
 
     @Override
-    public void revokeFamilyOf(String tokenHash) {
-        call(() -> redis.execute(REVOKE_FAMILY, List.of(tokenKey(tokenHash)), PREFIX));
+    public void revokeSession(String sessionId, Instant absoluteExpiry) {
+        call(() -> redis.execute(
+                REVOKE_SESSION,
+                List.of(sessionKey(sessionId)),
+                Long.toString(absoluteExpiry.getEpochSecond()),
+                sessionId,
+                PREFIX));
     }
 
     @Override
@@ -106,28 +114,30 @@ class RedisRefreshTokenStore implements RefreshTokenStore {
         call(() -> redis.execute(REVOKE_USER, List.of(userKey(userId)), PREFIX));
     }
 
-    private static String tokenKey(String hash) {
-        return PREFIX + "token:" + hash;
+    static String sessionKey(String sessionId) {
+        return PREFIX + "session:" + sessionId;
     }
 
-    private static String userKey(long userId) {
+    static String userKey(long userId) {
         return PREFIX + "user:" + userId;
     }
 
     /**
-     * Connection refused, timeout, script error: every Redis failure is a {@link DataAccessException}.
-     * It becomes a 503; the cause (which can name the host) is logged by the exception handler only.
+     * Only "Redis can't be reached or didn't answer in time" becomes a 503: connection failures and
+     * timeouts. After a timeout the outcome is unknown, so nothing is retried. Any other failure, such as
+     * a script error or a WRONGTYPE reply, is a bug: it propagates and becomes a 500, instead of hiding
+     * behind the access-only login fallback.
      */
     private static <T> T call(Supplier<@Nullable T> command) {
         T result;
         try {
             result = command.get();
-        } catch (DataAccessException e) {
+        } catch (DataAccessResourceFailureException | TransientDataAccessException e) {
             throw new SessionStoreUnavailableException(e);
         }
         if (result == null) {
             // Only happens inside a pipeline or transaction, which this class never opens.
-            throw new SessionStoreUnavailableException(new IllegalStateException("Redis returned no reply"));
+            throw new IllegalStateException("Redis returned no reply");
         }
         return result;
     }
