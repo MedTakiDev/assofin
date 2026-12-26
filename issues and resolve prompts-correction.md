@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 39 done · 4 partial · 13 open · 2 obsolete · 1 deferred (updated 2026-12-26: TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 40 done · 4 partial · 12 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -83,7 +83,7 @@
 | [FE-06](#fe-06) | ⬜ OPEN | Still open. The dev proxy (step 5) unlocks SEC-07. |
 | [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
 | [FE-08](#fe-08) | ⬜ OPEN | Still open. One claim is out of date. |
-| [FE-09](#fe-09) | ⬜ OPEN | **New. 🔴 The frontend does not compile.** Postponed to the start of stage B. |
+| [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
 | [AUTH-01](#auth-01) | ✅ DONE (back end) | `db3bf4e` + corrections `6662806`: rotated opaque refresh tokens in Redis, losing tab 204, honest logout 503. Silent refresh in Angular is stage B5; AUTH-02 replaces the token format. |
 | [AUTH-02](#auth-02) | ✅ DONE | `bd28e2b`: refresh token = signed, versioned JWT (own key); one Redis record per session (100 rotations: 1 record, 1 index entry); user checked before the rotation; cookie gets the time left. Small follow-ups listed in the sticker. |
 | [OPS-02](#ops-02) | ⬜ OPEN | **New. CI for the front end.** Stage B2, needs FE-09 and FE-08. |
@@ -2395,9 +2395,18 @@ Once Phase 1 and steps 1 to 4 are done, this would reasonably score **7.5 to 8 /
 <a id="fe-09"></a>
 ### FE-09 🔴 The frontend does not compile
 
-> **⬜ OPEN · POSTPONED to stage B** · New. It opens the front-end stage, because no front-end issue can be verified until the app compiles.
+> **✅ DONE** (2026-12-26) · Commit `4eb0b1b` (3 files, +13 / −3), no behaviour change. **`ng build` passes** (exit 0); the 6 errors below are gone. One warning: the initial bundle is 520 kB, 20 kB over the 500 kB budget. Explained in `realized tasks explanation.md`. **This completes stage B1.**
 >
-> **Also check once it compiles** (added 2026-12-23 by [ERR-01](#err-01)): `login-page.html` never displays the `errorMessage` signal, so an inline error under the form is missing (the toast works); run the new `api-problem.spec.ts`; check the login and interceptor toasts in a browser.
+> | Prompt step | Result |
+> |---|---|
+> | 1. `LoginPage` imports `LoginForm` | ✅ Added to `imports` |
+> | 2. `LoginForm` PrimeNG imports | ✅ `IconField`, `InputIcon`, `InputPassword`, `InputText`: exactly the four `97ed947` removed, all present in PrimeNG 22.1.1 (selectors `p-iconfield`, `p-inputicon`, `[pInputPassword]`, `[pInputText]`) |
+> | 3. No nested form | ✅ `<form class="auth-form">` → `<div class="auth-form">` with a comment; the CSS targets `.auth-form`, so styling is unchanged |
+> | 4. Build and tests | ✅ Build passes. ❌ **`ng test` still fails**, for reasons outside this fix: `permission-guard.spec.ts` (CLI stub) doesn't compile, because it calls `permissionGuard` as a guard while the real one is a factory (`permissionGuard('role:read')`), so no test runs at all. With that file set aside for one run (then restored): **10 tests pass, 7 fail** (8 files pass, 6 fail); all 7 are stubs with an empty `TestBed` missing `MessageService` (`App`, `NotificationService`) or the `app.config` token (via `ApiService`). Fixing the specs is [TST-01](#tst-01) front end, stage B7 |
+>
+> **The ERR-01 checks:** `api-problem.spec.ts` ✅ 3 tests pass. `errorMessage` is still never displayed in `login-page.html` (confirmed; left, "no behaviour change"). Toasts in a browser: ⏳ not checked, they need the running back end (`docker compose up -d --wait`, the API, then `npm start`).
+>
+> **Also found, left for later:** the input icons have probably never shown. The `<svg data-p-icon="…">` icon components were never imported (no commit in the history adds one), `eye-slash` should be `eyeslash`, and PrimeNG has no `user` icon, so the show-password toggle is invisible though still clickable. Prettier: `login-page.html` already failed `prettier --check` before this change; not reformatted here.
 
 **Where:** `features/auth/pages/login-page/login-page.ts`, `features/auth/components/login-form/login-form.ts`.
 **Problem:** `ng build` fails with 6 errors:
@@ -2818,7 +2827,7 @@ release rolls back by itself.
 
 | Step | Goal | Issues |
 |---|---|---|
-| B1 | **It compiles** | [FE-09](#fe-09). Must come first |
+| B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
 | B2 | Strict tooling and same-origin dev | [FE-02](#fe-02), [FE-08](#fe-08), [FE-06](#fe-06), CI for the front end ([OPS-02](#ops-02)) |
 | B3 | CSRF, now that the proxy exists | [SEC-07](#sec-07) |
 | B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |

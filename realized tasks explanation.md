@@ -29,8 +29,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [LOG-01](#log-01-request-id-audit-trail-and-json-logs) | A7 | `1687c1b` | ✅ DONE (back end) |
 | [OPS-01](#ops-01-docker-image-actuator-and-graceful-shutdown) | A7 | `89b6016`, `fb3174a` | ✅ DONE (back end) |
 | [TST-01](#tst-01-end-to-end-journey-and-a-coverage-minimum) | A7 | `cb61425` | ✅ DONE (back end) |
+| [FE-09](#fe-09-the-front-end-compiles-again) | B1 | `4eb0b1b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); next is the front end, stage B1 (FE-09). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); next is stage B2 (FE-02, FE-08, FE-06, OPS-02). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2374,3 +2375,51 @@ The test runs over plain HTTP, so it uses the local-development cookie names. A 
 ### What's next
 
 The back end's plan is done. Stage B1: FE-09, making the front end compile, which must come before any other front-end step.
+
+---
+
+## FE-09: the front end compiles again
+
+> Stage B1 of the plan (section 8), the first front-end step: no other front-end issue can be checked until the app builds. Done in `4eb0b1b` (2026-12-26): 3 files, +13 / −3 lines, no behaviour change. `ng build` passes. **This completes stage B1.**
+
+### The problem
+
+`ng build` failed with 6 errors, so the UI could be neither built nor run. Two earlier cleanup commits had removed imports that were still used:
+
+| Commit | Removed | Effect |
+|---|---|---|
+| `70fc7f8` (remove signup) | `LoginForm` from `LoginPage.imports` | `<app-login-form>` unknown; `$event` then typed as a DOM `Event` instead of the credentials |
+| `97ed947` (SEC-02) | `IconField`, `InputIcon`, `InputPassword`, `InputText` from `LoginForm` | `<p-iconfield>` and `<p-inputicon>` unknown (4 errors). `pInputText` and `pInputPassword` failed **silently**: Angular kept them as plain attributes, so the inputs lost their PrimeNG look and behaviour with no error |
+
+In a standalone Angular component, a template can only use what the component's `imports` lists. Removing an import the template still needs breaks it.
+
+### The commit, point by point
+
+1. **`LoginPage` imports `LoginForm` again.**
+2. **`LoginForm` imports the four PrimeNG pieces again.** These are exactly the ones `97ed947` removed, and all four still exist in PrimeNG 22.1.1.
+3. **No form inside a form.** The page wrapped `<app-login-form>`, which has its own `<form>`, in a second `<form>`. Nested forms are invalid HTML, and browsers handle them inconsistently. The outer one is now a `<div>` with the same class, so the styling is unchanged.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `ng build` | ✅ Passes. Warning: initial bundle 520 kB, 20 kB over the 500 kB budget |
+| `api-problem.spec.ts` (ERR-01) | ✅ 3 tests pass |
+| `ng test` | ❌ Still fails, not because of this change (below) |
+
+**Why the tests still fail.** The spec files are mostly untouched CLI stubs:
+- `permission-guard.spec.ts` doesn't compile. It calls `permissionGuard` as if it were the guard, but the real one is a factory: `permissionGuard('role:read')` returns the guard. One spec that doesn't compile stops the whole run.
+- With that file set aside for a single run, 10 tests pass and 7 fail. Each of the 7 creates its component or service with an empty test setup, so Angular can't find `MessageService` or the app configuration.
+
+Rewriting the specs is TST-01's front-end part, stage B7.
+
+### Found, left for later
+
+The prompt says "no behaviour change", so these are recorded, not fixed:
+- **The login page never shows `errorMessage`.** A failed login shows a toast but nothing under the form. ERR-01 had already noted this.
+- **The input icons have probably never shown.** The `<svg data-p-icon="…">` icons need their own imports, which were never added. Also, `eye-slash` should be `eyeslash`, and PrimeNG has no `user` icon. So the show-password toggle is invisible, though still clickable.
+- **The toasts weren't checked in a browser:** that needs the back end running.
+
+### What's next
+
+Stage B2: strict front-end tooling and same-origin development (FE-02, FE-08, FE-06), then front-end CI (OPS-02).
