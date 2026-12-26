@@ -30,8 +30,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [OPS-01](#ops-01-docker-image-actuator-and-graceful-shutdown) | A7 | `89b6016`, `fb3174a` | ✅ DONE (back end) |
 | [TST-01](#tst-01-end-to-end-journey-and-a-coverage-minimum) | A7 | `cb61425` | ✅ DONE (back end) |
 | [FE-09](#fe-09-the-front-end-compiles-again) | B1 | `4eb0b1b` | ✅ DONE |
+| [FE-02](#fe-02-strict-typescript-and-template-checking) | B2 | `0e3452a` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); next is stage B2 (FE-02, FE-08, FE-06, OPS-02). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 → FE-06 → OPS-02. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2423,3 +2424,52 @@ The prompt says "no behaviour change", so these are recorded, not fixed:
 ### What's next
 
 Stage B2: strict front-end tooling and same-origin development (FE-02, FE-08, FE-06), then front-end CI (OPS-02).
+
+---
+
+## FE-02: strict TypeScript and template checking
+
+> Stage B2 of the plan (section 8), the first step. Done in `0e3452a` (2026-12-26): 3 files, +30 / −5 lines. `tsc` and `ng build` pass.
+
+### The problem
+
+The Angular CLI creates projects with strict checking; here it had been removed. That meant:
+
+| Missing | What could slip through |
+|---|---|
+| `strict` | `null` or `undefined` reaching code that expects a value; an implicit `any` |
+| `noUncheckedIndexedAccess` | `list[0]` assumed to exist when the list is empty |
+| `strictTemplates` | Templates not type-checked against their components: FE-09's `Event` passed as credentials was found only because the build broke for another reason |
+| `strictStandalone` | A component quietly declared non-standalone |
+| Extended diagnostics as errors | Classic template mistakes such as a signal written `{{ mask }}` instead of `{{ mask() }}` |
+
+For a boilerplate, every project built on it would inherit the lower bar.
+
+### The commit, point by point
+
+1. **The flags,** in `tsconfig.json`. `strictInjectionParameters` and `strictInputAccessModifiers` were already on.
+2. **Two aliases,** `@features/*` and `@layouts/*`, next to `@core/*` and `@auth/*`. There's no `@shared/*` yet: there's no `shared` folder to point at.
+3. **No more `any`.** `ApiService.formatErrors(error: any)` now takes `unknown`, and reads the body only from an `HttpErrorResponse`. It behaves as before: the API's error body is rethrown, or a generic "network error" message when there is none.
+4. **`ApiProblem.requestId`.** LOG-01 put the request id on every error the API returns; the front-end type now has it, so a screen can show it for support.
+
+### "Nothing broke": checking the flags are real
+
+Turning everything on produced **no errors**: apart from the explicit `any`, the code was already clean. A clean result can also mean a setting isn't applied, so each check was tested with a deliberate mistake, then removed:
+
+| Mistake | Caught by | Error |
+|---|---|---|
+| A value that may be `null` used as a string | `strict` | TS18047 |
+| `names[0]` stored in a `string` | `noUncheckedIndexedAccess` | TS2322 |
+| `$event.email.length` passed to `onLogin` | `strictTemplates` | TS2559 |
+| `{{ mask }}` instead of `{{ mask() }}` | Extended diagnostics | NG8109, NG8117 |
+
+The spec files show no new errors, only the two in the `permission-guard.spec.ts` stub that FE-09 already found (TST-01, stage B7).
+
+### Found, left for later
+
+- **`ApiService` doesn't remove a trailing slash.** The pattern `/\/\$/` looks for a literal `/$`, so an API base ending in `/` gives a double slash. It belongs with FE-08, which reworks how the front end reaches the API.
+- **Two files already failed Prettier** before this change; they weren't reformatted here.
+
+### What's next
+
+FE-08: same-origin development, with the Angular dev server forwarding `/api` to the back end.

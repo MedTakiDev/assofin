@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 40 done · 4 partial · 12 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 41 done · 4 partial · 11 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -76,7 +76,7 @@
 | [TST-01](#tst-01) | ✅ DONE (back end) | `cb61425`: end-to-end `UserJourneyTest` (real server, browser-like cookie jar) and a JaCoCo minimum in `verify` (90 % lines, 75 % branches). 383 tests, 95.9 % / 80.8 % covered. Front end (steps 6, 7) in stage B7. |
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
 | [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
-| [FE-02](#fe-02) | ⬜ OPEN | Still open. The `strict` flag is missing from `tsconfig.json`. |
+| [FE-02](#fe-02) | ✅ DONE | `0e3452a`: `strict`, `noUncheckedIndexedAccess`, `strictTemplates`, `strictStandalone`, extended diagnostics as errors; no `any` left; `ApiProblem.requestId`. The code was already strict-clean; probes confirmed each flag. |
 | [FE-03](#fe-03) | ⬜ OPEN | Still open. |
 | [FE-04](#fe-04) | ⬜ OPEN | Still open. |
 | [FE-05](#fe-05) | 🟡 PARTIAL | `register-request.dto.ts` is gone. The rest is open. |
@@ -2177,7 +2177,20 @@ Fix the Angular auth state machine in src/app/core/auth/services/auth.service.ts
 <a id="fe-02"></a>
 ### FE-02 🟠 TypeScript strictness disabled
 
-> **⬜ OPEN** · Still open. The `strict` flag is missing from `tsconfig.json`.
+> **✅ DONE** (2026-12-26) · Commit `0e3452a` (3 files, +30 / −5). `tsc -p tsconfig.app.json` and `ng build` pass (only the bundle budget warning, 520 kB of 500 kB, as before). Explained in `realized tasks explanation.md`.
+>
+> | Prompt item | Result |
+> |---|---|
+> | `strict`, `noUncheckedIndexedAccess` | ✅ Both on; existing flags kept |
+> | Aliases | ✅ `@features/*`, `@layouts/*`. `@shared/*` left out: no `shared` folder yet, add it with the folder |
+> | `strictTemplates`, `strictInjectionParameters`, `strictInputAccessModifiers`, `strictStandalone` | ✅ The two missing ones (`strictTemplates`, `strictStandalone`) added; the other two were already on |
+> | `extendedDiagnostics` as errors | ✅ `"defaultCategory": "error"` |
+> | Fix the resulting errors, no `any` | ✅ **No errors resulted**: the code was already strict-clean. The only `any`, `ApiService.formatErrors(error: any)`, is now `unknown` narrowed with `instanceof HttpErrorResponse`, with the same behaviour (body rethrown, else the generic message; the error interceptor passes HTTP errors on intact). No non-null assertions in the app |
+> | `ApiError` matching ProblemDetail | ✅ Already `ApiProblem` (ERR-01); added `requestId` (LOG-01, every error body), `errorId` documented as the same value |
+>
+> **Probes** (deliberate mistakes, each removed afterwards): a possibly-null value used as a string → TS18047; `names[0]` into a `string` → TS2322; `$event.email.length` passed to `onLogin` → TS2559 (`strictTemplates`); `{{ mask }}` without the call → NG8109 and NG8117 as errors. **Specs:** `tsc -p tsconfig.spec.json` shows only the two errors already in the `permission-guard.spec.ts` stub (FE-09, for TST-01 in B7); `api-problem.spec.ts` passes.
+>
+> **Found, left for later:** `ApiService.apiUrl` strips a trailing slash with `/\/\$/`, which matches a literal `/$`, so `http://host/` gives `http://host//api/v1` (with [FE-08](#fe-08)). Prettier: `api.service.ts` and line 4 of `api-problem.ts` already failed before; not reformatted.
 
 **Where:** `assofin-frontend/tsconfig.json`.
 **Problem:** The Angular CLI default `"strict": true`, `strictTemplates`, `strictStandalone` and similar were removed, and `any` is used (`formatErrors(error: any)`). For a boilerplate this lowers the bar for every derived project.
@@ -2828,7 +2841,7 @@ release rolls back by itself.
 | Step | Goal | Issues |
 |---|---|---|
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
-| B2 | Strict tooling and same-origin dev | [FE-02](#fe-02), [FE-08](#fe-08), [FE-06](#fe-06), CI for the front end ([OPS-02](#ops-02)) |
+| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, [FE-08](#fe-08), [FE-06](#fe-06), CI for the front end ([OPS-02](#ops-02)) |
 | B3 | CSRF, now that the proxy exists | [SEC-07](#sec-07) |
 | B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
