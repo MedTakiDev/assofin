@@ -2,8 +2,8 @@ import { Component, inject, signal } from '@angular/core';
 import { AuthService } from '@auth/services/auth.service';
 import { Router } from '@angular/router';
 import { LoginRequestDto } from '@auth/dto/login-request.dto';
+import { GENERIC_ERROR, userMessage } from '@core/errors/error-messages';
 import { toApiProblem } from '@core/models/api-problem';
-import { messageSeverity, NotificationService } from '@core/services/notification.service';
 import { LoginForm } from '../../components/login-form/login-form';
 
 @Component({
@@ -17,7 +17,6 @@ export class LoginPage {
   isLoading = signal<boolean>(false);
   errorMessage = signal<string | null>(null);
   private readonly authService = inject(AuthService);
-  private readonly notificationService = inject(NotificationService);
   private readonly router = inject(Router);
 
   /**
@@ -36,23 +35,11 @@ export class LoginPage {
       },
       error: (err: unknown) => {
         this.isLoading.set(false);
-        // ApiService rethrows the response body: an ApiProblem. Branch on its code, never on the text.
+        // An ApiProblem (errorInterceptor). Login sets SKIP_GLOBAL_ERROR, so no toast comes from
+        // there: every error, wrong password or server down alike, is shown here, once, in the
+        // aria-live message under the form (FE-03).
         const problem = toApiProblem(err);
-        const message =
-          problem === null || problem.code === 'BAD_CREDENTIALS'
-            ? 'Invalid email or password. Please try again.'
-            : problem.detail;
-        this.errorMessage.set(message);
-
-        // The error interceptor already shows a toast for 400, 403, 5xx and network errors, but not
-        // for 401: a wrong email or password (BAD_CREDENTIALS) is notified here, once.
-        if (problem?.code === 'BAD_CREDENTIALS') {
-          this.notificationService.show({
-            severity: messageSeverity.error,
-            summary: 'Login failed',
-            detail: message,
-          });
-        }
+        this.errorMessage.set(problem === null ? GENERIC_ERROR : userMessage(problem));
       },
     });
   }

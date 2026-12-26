@@ -1,10 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
 import { APP_CONFIG } from '@core/config/app.config';
-import { toApiProblem } from '@core/models/api-problem';
 import { NotificationService } from '@core/services/notification.service';
 import { provideApiHttpClient } from './api-interceptors';
 import { REQUEST_TIMEOUT } from './timeout-interceptor';
@@ -27,7 +26,7 @@ describe('timeoutInterceptor (FE-06)', () => {
           useValue: { apiUrl: '/api/v1', timeout: TIMEOUT_MS, primeNgKey: '' },
         },
         { provide: NotificationService, useValue: { show } },
-        { provide: AuthService, useValue: { clearSession: vi.fn() } },
+        { provide: AuthService, useValue: { clearSession: vi.fn(), isAuthenticated: () => false } },
       ],
     });
     client = TestBed.inject(HttpClient);
@@ -40,12 +39,11 @@ describe('timeoutInterceptor (FE-06)', () => {
 
     const error: unknown = await result.catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(HttpErrorResponse);
-    expect((error as HttpErrorResponse).status).toBe(408);
-    expect(toApiProblem(error)?.code).toBe(REQUEST_TIMEOUT);
+    // errorInterceptor (FE-03) hands the caller the problem itself.
+    expect(error).toMatchObject({ status: 408, code: REQUEST_TIMEOUT });
     expect(request.cancelled).toBe(true); // the request itself is abandoned
     expect(show).toHaveBeenCalledWith(
-      expect.objectContaining({ summary: 'The server took too long to answer.' }),
+      expect.objectContaining({ summary: 'The server took too long to answer. Please try again.' }),
     );
   });
 

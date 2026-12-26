@@ -2,6 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { LoginRequestDto } from '../dto/login-request.dto';
 import { AuthUserProfileDto } from '../dto/auth-user-profile.dto';
+import { HttpContext } from '@angular/common/http';
+import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
 import { ApiService } from '@core/services/api.service';
 import { AuthResponseDto } from '@auth/dto/auth-response.dto';
 
@@ -23,10 +25,13 @@ export class AuthRepository {
   }
 
   /**
-   * Submits credentials for authentication.
+   * Submits credentials for authentication. The login page shows every error itself (FE-03): a 401
+   * here is a wrong password, not an expired session, so no toast and no session clear.
    */
   login(credentials: LoginRequestDto): Observable<AuthResponseDto> {
-    return this.api.post<AuthResponseDto>('auth/login', credentials);
+    return this.api.post<AuthResponseDto>('auth/login', credentials, {
+      context: new HttpContext().set(SKIP_GLOBAL_ERROR, true),
+    });
   }
 
   /**

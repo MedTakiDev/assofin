@@ -28,7 +28,13 @@ export interface ApiProblem {
   errorId?: string;
   /** VALIDATION_FAILED only. `field` is absent for a rule on the whole object. */
   errors?: { field?: string; message: string }[];
+  /** TOO_MANY_ATTEMPTS only: seconds to wait, from the Retry-After header (SEC-06). Front end only. */
+  retryAfterSeconds?: number;
 }
+
+/** Codes the front end makes itself, for failures without a Problem Details body (FE-03). */
+export const NETWORK_ERROR = 'NETWORK_ERROR';
+export const UNKNOWN_ERROR = 'UNKNOWN_ERROR';
 
 export function isApiProblem(value: unknown): value is ApiProblem {
   return (
@@ -43,4 +49,45 @@ export function isApiProblem(value: unknown): value is ApiProblem {
 export function toApiProblem(error: unknown): ApiProblem | null {
   const body = error instanceof HttpErrorResponse ? error.error : error;
   return isApiProblem(body) ? body : null;
+}
+
+/**
+ * Every failed HTTP call as an ApiProblem, the only error shape callers ever see (FE-03): the API's
+ * body when it is one, otherwise a problem made here, status kept. Status 0 (no answer at all)
+ * becomes NETWORK_ERROR; any other body (a proxy's HTML page, say) UNKNOWN_ERROR.
+ */
+export function problemFrom(error: HttpErrorResponse): ApiProblem {
+  const problem: ApiProblem = toApiProblem(error) ?? {
+    type: 'about:blank',
+    title: error.status === 0 ? 'Network error' : error.statusText || 'Error',
+    status: error.status,
+    detail: '',
+    instance: error.url ?? undefined,
+    code: error.status === 0 ? NETWORK_ERROR : UNKNOWN_ERROR,
+    timestamp: new Date().toISOString(),
+  };
+  const retryAfter = Number(error.headers?.get('Retry-After'));
+  return Number.isInteger(retryAfter) && retryAfter > 0
+    ? { ...problem, retryAfterSeconds: retryAfter }
+    : problem;
+}
+
+/**
+ * A VALIDATION_FAILED problem split for a form: `fields` maps each field name to its first message
+ * (for the control's error), `other` holds the rules on the whole object (for the form's message).
+ */
+export function fieldErrors(problem: ApiProblem): {
+  fields: Record<string, string>;
+  other: string[];
+} {
+  const fields: Record<string, string> = {};
+  const other: string[] = [];
+  for (const { field, message } of problem.errors ?? []) {
+    if (field === undefined || field === '') {
+      other.push(message);
+    } else {
+      fields[field] ??= message;
+    }
+  }
+  return { fields, other };
 }

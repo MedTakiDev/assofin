@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { APP_CONFIG } from '@core/config/app.config';
@@ -55,11 +55,11 @@ describe('ApiService (FE-06)', () => {
     ).toBeTruthy();
   });
 
-  it('rethrows the error body, so callers get the ApiProblem', async () => {
+  it('does not touch errors: errorInterceptor turns them into an ApiProblem (FE-03)', async () => {
     const result = firstValueFrom(api.get('roles/9'));
     http
       .expectOne('http://api.test/api/v1/roles/9')
       .flush({ code: 'ENTITY_NOT_FOUND', status: 404 }, { status: 404, statusText: 'Not Found' });
-    await expect(result).rejects.toEqual({ code: 'ENTITY_NOT_FOUND', status: 404 });
+    await expect(result).rejects.toBeInstanceOf(HttpErrorResponse);
   });
 });

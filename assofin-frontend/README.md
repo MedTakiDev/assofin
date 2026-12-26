@@ -20,11 +20,11 @@ Sign in with the administrator created at the back end's first start (`ADMIN_EMA
 
 `@ngx-env/builder` reads them from `.env` at build time, and only names starting with `NG_APP_`. They end up in the JavaScript sent to the browser: **never put a secret here**.
 
-| Variable                     | Meaning                                                                                                                                                                                                                                 | Default |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Variable                     | Meaning                                                                                                                                                                                                                                                                                          | Default |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | `NG_APP_API_BASE_URL`        | Empty: the API is on the app's own origin (the proxy in development, the reverse proxy in production). Set it only when the API is elsewhere, to an origin such as `https://api.example.org`, never with a path: the app adds `/api/v1`. Another origin breaks the CSRF header (see Conventions) | empty   |
-| `NG_APP_API_TIMEOUT`         | Milliseconds before an API call is abandoned; the user then sees "The server took too long to answer"                                                                                                                                   | `30000` |
-| `NG_APP_PRIMEUI_LICENSE_KEY` | PrimeNG licence key, if you have one. **Public, not a secret**: like every value here, it is readable in the browser                                                                                                                    | empty   |
+| `NG_APP_API_TIMEOUT`         | Milliseconds before an API call is abandoned; the user then sees "The server took too long to answer"                                                                                                                                                                                            | `30000` |
+| `NG_APP_PRIMEUI_LICENSE_KEY` | PrimeNG licence key, if you have one. **Public, not a secret**: like every value here, it is readable in the browser                                                                                                                                                                             | empty   |
 
 The values are checked when the app loads: a wrong one (`localhost:8080` without `http://`, a URL with a path, a timeout of `30s`) stops it with a message in the browser console naming the variable.
 
@@ -76,5 +76,6 @@ Take `features/auth/` as the model.
 
 - **JavaScript never sees a sign-in token.** The API sets them in HttpOnly cookies; nothing stores one in `localStorage` or `sessionStorage`.
 - **CSRF header:** `provideApiHttpClient()` copies the `XSRF-TOKEN` cookie into an `X-XSRF-TOKEN` header on every POST, PUT, PATCH and DELETE. Angular does it only for same-origin requests, so keep `NG_APP_API_BASE_URL` empty: with another origin, those requests get 403 `CSRF_TOKEN_INVALID`. See `../docs/adr/0001-csrf-with-cookie-jwt.md`.
-- **No `console.*`:** ESLint fails on it. The last three calls are marked and get replaced by a logger in stage B6.
+- **API errors:** callers always get an `ApiProblem` (status, `code`, `detail`), made in one place, `errorInterceptor`. It shows a toast only for what no screen can handle: network down, session expired, 403, timeout, 429 and 5xx. 400, 404, 409 and 422 are the caller's to show; `fieldErrors(problem)` maps a validation error onto form fields. A caller that handles everything itself (login) sets `SKIP_GLOBAL_ERROR` in the request's context. The texts the user sees are in `core/errors/error-messages.ts`, keyed by `code`; never show the API's `title`.
+- **No `console.*`:** ESLint fails on it. The last two calls (`main.ts`, `login-page.ts`) are marked and get replaced by a logger in stage B6.
 - **No `any`; strict TypeScript and templates:** the build fails otherwise.

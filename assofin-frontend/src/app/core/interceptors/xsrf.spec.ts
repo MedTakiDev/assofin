@@ -19,7 +19,7 @@ describe('CSRF header (SEC-07)', () => {
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: { apiUrl: '/api/v1', timeout: 1000, primeNgKey: '' } },
         { provide: NotificationService, useValue: { show: vi.fn() } },
-        { provide: AuthService, useValue: { clearSession: vi.fn() } },
+        { provide: AuthService, useValue: { clearSession: vi.fn(), isAuthenticated: () => false } },
       ],
     });
     api = TestBed.inject(ApiService);
