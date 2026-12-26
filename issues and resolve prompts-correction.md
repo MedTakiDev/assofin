@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 35 done · 6 partial · 15 open · 2 obsolete · 1 deferred (updated 2026-12-26: SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 36 done · 6 partial · 14 open · 2 obsolete · 1 deferred (updated 2026-12-26: SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -42,7 +42,7 @@
 | [SEC-03](#sec-03) | ✅ DONE | Commits `bfadae2`, `a997a15`, `03a69ad`, with `GlobalExceptionHandlerTest` (15 tests). |
 | [SEC-04](#sec-04) | ✅ DONE | Commit `3417d4b`, with 31 cookie tests. |
 | [SEC-05](#sec-05) | ✅ DONE | Commit `0dc6d1f`, with 30 new tests. |
-| [SEC-06](#sec-06) | ⬜ OPEN | Only `/auth/login` applies now. Do it after Redis returns. |
+| [SEC-06](#sec-06) | ✅ DONE | `25bb7ab`: failed logins limited per email and per address, requests to login and refresh per address, in Redis; 429 with `Retry-After` before the password check; same answer for unknown emails. Completes stage A6. |
 | [SEC-07](#sec-07) | ⬜ OPEN | Still open. Depends on the dev proxy from FE-06. |
 | [SEC-08](#sec-08) | ✅ DONE | All three steps were already in the code (Phase 1, `a97068c`, `db3bf4e`); checked and closed 2026-12-26. The server's `--requirepass` was measured: hidden from `ps`, visible only in `docker inspect`, like every env var (accepted, commented in `compose.yaml`). |
 | [SEC-09](#sec-09) | ✅ DONE | `01d61bd`: key checked once at startup, `iss`/`aud` required, `jti`, 30s skew, identity-only claims, `Clock`. Refresh tokens in AUTH-01. |
@@ -722,7 +722,27 @@ In SecurityConfig:
 <a id="sec-06"></a>
 ### SEC-06 🟠 No brute-force or abuse protection
 
-> **⬜ OPEN** · Only `/auth/login` applies now. Do it after Redis returns.
+> **✅ DONE** (2026-12-26) · `25bb7ab` (19 files, +787 / −13). Stage A6, back end. Full build: **349 tests** pass (337 before + 12), then the formatting check. Explained in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Count failed logins per email **and** per address in Redis | ✅ `AuthThrottle` + `RedisAuthThrottleStore`, fixed windows (`throttle-login-begin.lua`, `throttle-login-end.lua`). The attempt is counted as a failure **in advance**, in the same atomic step as the check, then taken back if it wasn't one: 12 parallel guesses against a limit of 3 give exactly 3 password checks. A success clears the email's failures, never the address's. Email normalized (trim, lower case) |
+> | 1b. Hook via Spring Security events | ⚠️ Not used, on purpose: the hand-built `ProviderManager` publishes no events (the blocker noted below). Counting is explicit in `AuthenticationService.authenticate`, which can't be switched off by a configuration change. A server failure (`InternalAuthenticationServiceException`, e.g. database down) is **not** counted |
+> | 1c. 429 or account lock | ✅ 429 `TOO_MANY_ATTEMPTS` with `Retry-After` (whole seconds, rounded up), **before** the password is checked. No `accountLocked`: a database lock would let anyone lock victims out until an admin acts |
+> | 2. Rate-limit per address | ✅ `/auth/login` and `/auth/refresh` share one request limit per address (`throttle-hit.lua`). A 429 on refresh keeps the cookies. Register and activation no longer exist |
+> | 3. Configurable thresholds | ✅ `AuthThrottleProperties` (`application.security.auth-throttle`): 10 failures per email and 50 per address per 15 min (OWASP ASVS: ≤ 100 per account and hour; room for a shared office address), 60 requests per address per minute. Checked at startup. The test profile sets very high limits |
+> | 4. No user enumeration | ✅ Unknown email, wrong password and locked/disabled account all count as one failure and get the same 401 body (tested byte for byte, without the timestamp); the 429 is the same for every limit. `hideUserNotFoundExceptions` unchanged |
+> | 5. Integration tests with Redis | ✅ `AuthThrottleTest` (12). Mutation checks: `>` instead of `>=` in the limit (7 tests fail), database failure counted as a guess (exactly its test fails) |
+>
+> **Decisions:**
+> - **Client address** = `getRemoteAddr()`; no header read in our code. Behind a proxy: `SERVER_FORWARD_HEADERS_STRATEGY=native` (README), never without one.
+> - **Redis outage:** limits skipped with an ERROR log, like the access-only login of AUTH-01 (outage tests confirm logins still work). BCrypt still slows each guess.
+> - **No email or address in clear:** keys under `assofin:throttle:v1:` hold SHA-256 fingerprints; every key expires.
+>
+> **Known limits:** anyone can block an email for one window by failing on purpose (the price of a per-account limit); fixed windows allow up to twice a limit across a boundary; no cap on sessions per user (the request limit only slows their growth); the scripts use two keys, so not Redis Cluster ready (same as AUTH-02).
+>
+> **For LOG-01:** the "login refused" and "limits not applied" lines are the first candidates for audit events and alerts.
+>
 
 **Correction:**
 - "The Redis instance already in the stack" is false today. Do this after [AUTH-01](#auth-01) brings Redis back.
@@ -2746,7 +2766,7 @@ release rolls back by itself.
 | A3 | Trustworthy persistence | ~~[PER-02](#per-02)~~ ✅, ~~the [BUG-01](#bug-01) improvements~~ ✅, ~~[ARC-04](#arc-04)~~ ✅, ~~[PER-01](#per-01)~~ ✅, ~~[PER-04](#per-04)~~ ✅. **Done 2026-12-23.** Reordered 2026-12-15: the BUG-01 improvements and ARC-04 change the schema, so Flyway (PER-01) comes after them and its first migration captures the final schema |
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
-| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, ~~[SEC-08](#sec-08)~~ ✅, [SEC-06](#sec-06) |
+| A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, ~~[SEC-08](#sec-08)~~ ✅, ~~[SEC-06](#sec-06)~~ ✅. **Done 2026-12-26** |
 | A7 | Observable and deployable | [LOG-01](#log-01) (back end, finishes [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.

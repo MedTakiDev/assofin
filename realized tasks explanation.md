@@ -25,8 +25,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [AUTH-01](#auth-01-refresh-tokens-with-rotation-in-redis) | A6 | `db3bf4e`, `6662806` | ✅ DONE (back end) |
 | [AUTH-02](#auth-02-signed-versioned-refresh-tokens-one-redis-record-per-session) | A6 | `bd28e2b` | ✅ DONE |
 | [SEC-08](#sec-08-secret-related-logging-and-exposure) | A6 | checked, compose comment | ✅ DONE |
+| [SEC-06](#sec-06-login-and-refresh-limits) | A6 | `25bb7ab` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2054,3 +2055,84 @@ The measurement is recorded in a comment next to the line in `compose.yaml`, so 
 ### What's next
 
 SEC-06 (limits on login and refresh attempts, counted in Redis), the last step of stage A6.
+
+---
+
+## SEC-06: Login and refresh limits
+
+> Stage A6 of the back-end plan (section 8), the last step: with it, **stage A6 (hardened authentication) is complete**. Done in `25bb7ab` (2026-12-26): 19 files, +787 / −13 lines. Full build: 349 tests pass (337 before + 12), then the formatting check.
+
+### The problem
+
+Nothing limited `/auth/login`: anyone could try passwords as fast as the server answered, against one account (guessing) or many (trying a leaked list). `/auth/refresh` had no limit either. `accountLocked` exists on `User`, but nothing ever set it.
+
+### The idea
+
+Count, in Redis, what an attacker has to repeat:
+
+| Counter | Key (under `assofin:throttle:v1:`) | Default | Stops |
+|---|---|---|---|
+| Failed logins for one email, from any address | `login-fail:email:<id>` | 10 per 15 min | Guessing one account from many machines |
+| Failed logins from one address, for any email | `login-fail:addr:<id>` | 50 per 15 min | One machine trying many accounts |
+| Login and refresh requests from one address | `requests:addr:<id>` | 60 per minute | Floods, failed or not |
+
+At a limit, the answer is **429 `TOO_MANY_ATTEMPTS`** with a `Retry-After` header, sent **before the password is checked**: a blocked guesser can't learn that a guess was right.
+
+### The commit, point by point
+
+#### 1. "Counted in advance, so parallel attempts can't cheat"
+
+The obvious way, "check, then try the password, then count the failure", has a gap: 12 requests sent at once all pass the check before any failure is counted. Instead, `throttle-login-begin.lua` checks both counters and, in the **same atomic step**, counts the attempt as a failure. When the attempt turns out not to be one, `throttle-login-end.lua` takes it back. Tested: 12 simultaneous guesses against a limit of 3 give exactly 3 password checks and 9 refusals.
+
+#### 2. "What counts as a failure"
+
+| Outcome | Counted? |
+|---|---|
+| Wrong password, unknown email, locked or disabled account | Yes, all alike: the limits reveal nothing about accounts |
+| Success | No; the email's failures are cleared. The **address's** are not: logging into one's own account must not reset an address that is guessing others |
+| Server failure (`InternalAuthenticationServiceException`, e.g. database down) | No: it's taken back. Spring wraps this failure in an `AuthenticationException` too, so it is excluded explicitly; otherwise a database outage would lock users out |
+
+The email is trimmed and lower-cased first: `Admin@Test.Local` and `admin@test.local` share one count (tested).
+
+#### 3. "Why not Spring Security's events, as the prompt said"
+
+`SecurityBeansConfig` builds its `ProviderManager` by hand, and a hand-built one publishes no events: listeners would never run, silently. Rather than depend on that wiring, the counting is written out in `AuthenticationService.authenticate`, where it can't be lost by a configuration change.
+
+#### 4. "Why not lock the account"
+
+`accountLocked` in the database would last until an admin unlocks it: anyone could lock any member out by failing on purpose. A Redis counter has the same weakness, but only for one window (15 minutes). That remaining limit is documented in `AuthThrottle`.
+
+#### 5. "Which address"
+
+The one the server sees, `getRemoteAddr()`. Our code reads no header, because a client can write any `X-Forwarded-For` it likes. Behind a reverse proxy, every client would share the proxy's address, so one guesser would block everyone: the README now says to set `SERVER_FORWARD_HEADERS_STRATEGY=native` there (Tomcat then trusts the header only from private addresses), and never without a proxy.
+
+#### 6. "When Redis is down"
+
+The limits are skipped and an error is logged. The same rule as the access-only login of AUTH-01: an outage must not lock everyone out. BCrypt still makes each guess slow. Only connection failures and timeouts count as an outage; any other Redis error is a bug and becomes a 500.
+
+#### 7. "Nothing personal in Redis"
+
+Emails and addresses are stored only as SHA-256 fingerprints, and every key expires with its window (tested by scanning the keys).
+
+### Tests
+
+`AuthThrottleTest` (12, real Redis, the real endpoints, each test with its own addresses from documentation ranges):
+
+| Test | Proves |
+|---|---|
+| Email limit | After 3 failures, even the right password gets 429, without cookies, with `Retry-After` |
+| Unknown email | Same 401 body as a wrong password, same limit |
+| Email case | Case and spaces don't give extra attempts |
+| Success | Clears the email's failures, not the address's |
+| Many emails, one address | Stopped; another address still logs in |
+| Shared request limit | Refresh and login share it; a 429 keeps the cookies |
+| Parallel guesses | Exactly the limit is checked |
+| Database failure | Not counted |
+| Storage | No email or address in clear; every key expires |
+| Settings and `Retry-After` | Checked at startup; seconds rounded up |
+
+Mutation checks: weakening `>=` to `>` in the limit fails 7 tests; counting a server failure as a guess fails exactly its own test. The existing outage tests confirm that logins still work without Redis (the "limits not applied" error appears in their log).
+
+### What's next
+
+Stage A6 is complete. Next is stage A7 (observable and deployable): LOG-01 (structured logs, request id, audit events, including the "login refused" and stolen-token events), the rest of OPS-01, and TST-01.
