@@ -1,0 +1,104 @@
+# Checks every front-end change on a clean machine (OPS-02). The steps are the npm scripts
+# documented in assofin-frontend/README.md, so a failure here can be reproduced locally.
+#
+# Same rules as backend-ci.yml: Actions pinned to a full commit hash and container images to a
+# digest, because a tag can be moved by its owner. No secrets: the front end needs none to build.
+# gitleaks already scans the whole repository in backend-ci.yml; there is no second scan here.
+name: Frontend CI
+
+on:
+  # Every branch, like the back end: work stays on feature branches for a long time.
+  push:
+  pull_request:
+    branches: [main]
+
+# Read-only: if a dependency or an Action is compromised, it can't change the repository.
+permissions:
+  contents: read
+
+# A newer push cancels the older run of the same branch.
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: assofin-frontend
+
+jobs:
+  build:
+    name: Lint, test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # .env is not in the repository. Empty means "the API on the same origin", as in production
+      # behind the reverse proxy (README, "Environment variables"); set here so it's explicit.
+      NG_APP_API_BASE_URL: ""
+      # npm ci runs the "prepare" script, which would install the git hook: not wanted on CI.
+      HUSKY: "0"
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version in .nvmrc, the one developers use.
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: assofin-frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: assofin-frontend/package-lock.json
+
+      # Exactly the versions in package-lock.json; fails if package.json and the lock file disagree.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      # One run, no watch; the JUnit file is kept when a test fails.
+      - name: Run the unit tests with coverage
+        run: npm run test:ci -- --reporters=junit --reporters=default --output-file=test-results/junit.xml
+
+      # Strict TypeScript and templates (FE-02): a type error fails here.
+      - name: Build for production
+        run: npm run build
+
+      - name: Keep the test results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-results
+          path: assofin-frontend/test-results
+          retention-days: 7
+
+      - name: Keep the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-coverage-report
+          path: assofin-frontend/coverage
+          retention-days: 7
+
+  dependency-scan:
+    name: Scan dependencies for known vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the lock file and the exceptions file
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fails on any known vulnerability in package-lock.json. Exceptions, each with a reason and an
+      # expiry date, live in assofin-frontend/osv-scanner.toml. Same image as the back end's scan.
+      - name: Scan with OSV-Scanner
+        working-directory: .
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0
+          scan source --config /repo/assofin-frontend/osv-scanner.toml -L /repo/assofin-frontend/package-lock.json

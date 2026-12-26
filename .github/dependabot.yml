@@ -8,6 +8,21 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
 
+  # OPS-02: the front end. The @angular/* packages must move together (one version), so they come
+  # in a single pull request.
+  - package-ecosystem: npm
+    directory: /assofin-frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      angular:
+        patterns:
+          - "@angular/*"
+          - "@angular-devkit/*"
+          - "@schematics/angular"
+          - "angular-eslint"
+
   # Keeps the commit hashes the workflows are pinned to up to date.
   - package-ecosystem: github-actions
     directory: /

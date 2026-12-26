@@ -68,7 +68,10 @@
         },
         "test": {
           "builder": "@ngx-env/builder:unit-test",
-          "options": {}
+          "options": {
+            "coverageInclude": ["src/app/**/*.ts"],
+            "coverageReporters": ["text-summary", "html", "lcov"]
+          }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",

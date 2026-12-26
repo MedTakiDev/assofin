@@ -4,7 +4,7 @@ The Angular 22 application of Assofin: standalone components, signals, PrimeNG 2
 
 ## Run it
 
-**Prerequisites:** Node.js 22, and the back end running (root `README.md`, "Run the back end locally").
+**Prerequisites:** Node.js 22.22.3, the version in `.nvmrc` that CI uses too (`nvm use` picks it up), and the back end running (root `README.md`, "Run the back end locally").
 
 ```bash
 cp .env.example .env   # the defaults work for local development
@@ -38,6 +38,8 @@ The values are checked when the app loads: a wrong one (`localhost:8080` without
 | `npm run test:ci`                         | Unit tests once, with a coverage report in `coverage/`                |
 | `npm run lint`                            | ESLint: Angular rules, template accessibility, no `console`, no `any` |
 | `npm run format` / `npm run format:check` | Prettier: rewrite the files / only check them                         |
+
+**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, lint, the formatting check, `test:ci` and the build, plus a scan of `package-lock.json` for known vulnerabilities. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
 
 **Before each commit,** a git hook (husky and lint-staged) runs ESLint and Prettier on the staged front-end files and fixes what it can. `npm ci` and `npm install` install it, through the `prepare` script. To skip it once: `git commit --no-verify`.
 

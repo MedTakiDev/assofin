@@ -1,0 +1,23 @@
+# Accepted vulnerabilities in the front end's dependencies (OPS-02). CI fails on every known
+# vulnerability that is not listed here. Same rule as assofin/osv-scanner.toml:
+#
+# Add an entry only when no fixed version exists or the vulnerable code can't be reached, and always
+# give a reason and an expiry date. After that date the build fails again, so it gets reviewed.
+
+# glob 11 and its minimatch 10, used only by @ngx-env/builder 22.1.0 (the latest version), which
+# declares glob ^11. The fixed versions are glob 13 / minimatch 11, a major version the builder
+# doesn't accept. Build-time only: never shipped to the browser.
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+ignoreUntil = 2027-03-31
+reason = "glob AbortSignal bypass: the builder only calls glob.sync, never with an AbortSignal."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-31
+reason = "minimatch pattern amplification: the builder only matches patterns it builds itself from its own output folder; no outside input."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-31
+reason = "minimatch.escape() mismatch: escape() is not used by the builder."

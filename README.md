@@ -200,17 +200,19 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 ## Continuous integration
 
-GitHub Actions runs `.github/workflows/backend-ci.yml` on every push and on pull requests to `main`:
+GitHub Actions runs `.github/workflows/backend-ci.yml` and `.github/workflows/frontend-ci.yml` on every push and on pull requests to `main`:
 
 | Job | What it does | When it fails, locally run |
 |---|---|---|
 | Build and test | `./mvnw verify`: compile, build rules (Maven Enforcer), all tests (including the ArchUnit architecture rules) and the formatting check | `cd assofin && ./mvnw -B -ntp verify`; for a formatting failure, `./mvnw spotless:apply` |
 | Dependency scan | OSV-Scanner on the SBOM of the build | See the vulnerability id in the job log |
 | Docker image | Builds the back-end image and checks it doesn't run as root (not published) | `cd assofin && docker build -t assofin-backend .` |
+| Front end: lint, test and build | `npm ci`, ESLint, the Prettier check, the unit tests with coverage, the production build | `cd assofin-frontend && npm ci && npm run lint && npm run format:check && npm run test:ci && npm run build`; for formatting, `npm run format` |
+| Front end: dependency scan | OSV-Scanner on `assofin-frontend/package-lock.json` | See the vulnerability id in the job log |
 | Secret scan | gitleaks over the whole git history | `docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --config /repo/.gitleaks.toml --redact` |
 
-A failed build keeps its test reports as the `test-reports` artifact on the run's page.
+A failed build keeps its test reports as an artifact on the run's page: `test-reports` (back end), `frontend-test-results` (front end).
 
-**A reported vulnerability:** update the dependency. Only if no fixed version exists, add it to `assofin/osv-scanner.toml` with a reason and an expiry date.
+**A reported vulnerability:** update the dependency. Only if no fixed version exists, or the vulnerable code can't be reached, add it to `assofin/osv-scanner.toml` (back end) or `assofin-frontend/osv-scanner.toml` (front end) with a reason and an expiry date.
 
 **A reported secret:** treat it as compromised and change it wherever it is used. Deleting it from git is not enough, because it stays in the history.
