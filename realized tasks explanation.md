@@ -27,8 +27,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [SEC-08](#sec-08-secret-related-logging-and-exposure) | A6 | checked, compose comment | ✅ DONE |
 | [SEC-06](#sec-06-login-and-refresh-limits) | A6 | `25bb7ab` | ✅ DONE |
 | [LOG-01](#log-01-request-id-audit-trail-and-json-logs) | A7 | `1687c1b` | ✅ DONE (back end) |
+| [OPS-01](#ops-01-docker-image-actuator-and-graceful-shutdown) | A7 | `89b6016`, `fb3174a` | ✅ DONE (back end) |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 → TST-01. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2233,3 +2234,83 @@ Existing tests changed only for intended effects: two "identical body" compariso
 ### What's next
 
 OPS-01, the rest of the back-end deployment work (stage A7), then TST-01.
+
+---
+
+## OPS-01: Docker image, Actuator and graceful shutdown
+
+> Stage A7 of the back-end plan (section 8), the second step. CI (step 5) was already done in `89b6016`; the rest in `fb3174a` (2026-12-26): 11 files, +412 lines. Full build: 382 tests pass (376 before + 6), then Checkstyle and formatting. Back end only: the front-end image comes with stage B7, its CI with OPS-02, publishing and deploying with OPS-03 and OPS-04.
+
+### The problem
+
+The application could be built and tested, but not operated:
+- **No image:** nothing said how to package and run it on a server.
+- **Nothing to probe:** an orchestrator or a load balancer couldn't ask "are you alive, can you serve?", and nothing exposed metrics.
+- **Abrupt stops:** a redeploy could cut requests in the middle, and a database outage made requests wait 30 s for a connection.
+- **The README and the API docs** explained how to run it locally, but not the architecture, deployment, or how to add a feature.
+
+### The commit, point by point
+
+#### 1. "An image that holds no configuration"
+
+| Choice | Why |
+|---|---|
+| Build stage on the JDK image with the **Maven wrapper** | The same Maven as developers and CI; a cache mount keeps downloads between builds without putting them in the image |
+| Tests skipped in the image build | They need Docker (Testcontainers); CI runs them on every push before the image job |
+| Runtime on the **JRE** image, **pinned by digest** | Smaller, no compiler; a digest can't be moved by the image's owner, unlike a tag (the same rule as CI) |
+| Spring Boot **layers** | Libraries first, code last: a code change rebuilds only the last layer |
+| **uid 10001**, no shell login | A compromised process has no root rights in the container; CI fails if the image would run as root |
+| `HEALTHCHECK` on readiness | Docker itself knows when the instance can serve |
+| Exec-form `ENTRYPOINT` | Java is process 1 and receives SIGTERM, which starts the graceful shutdown |
+| No profile, no settings inside | One image for every environment; everything comes from the environment variables in the README |
+
+#### 2. "Actuator, on a port of its own"
+
+Actuator runs on **port 8081 only**; the API port (8080) has none. Exposed: `health` with its two probes, `info` (build version, Java), `metrics` and `prometheus`.
+
+| Probe | Says | Includes |
+|---|---|---|
+| `/actuator/health/liveness` | The process works | The application state |
+| `/actuator/health/readiness` | It can serve | The application state and **the database only** |
+| `/actuator/health` | Everything | Database, Redis, mail, disk |
+
+Why is readiness the database only? An instance that fails readiness gets no traffic. Without Redis the application still works (logins without a refresh token, AUTH-01), and only some requests need mail: taking every instance out of service for that would turn a partial outage into a full one. The tests have no mail server, which shows the design at work: health says 503, readiness says 200.
+
+#### 3. "The probes were refused at first"
+
+The first test run answered **401 to every probe**: the API's security chain, which denies everything not listed, also covers the management port. Safe, but the orchestrator can't log in. A second chain now handles Actuator requests first (`@Order(1)`, Spring Boot's `EndpointRequest` matcher): the four exposed endpoints are open, because the port belongs to the internal network, and **any other Actuator endpoint is denied**, even if someone exposes more later. The API chain is unchanged.
+
+#### 4. "Stop cleanly, fail fast"
+
+- **Graceful shutdown:** on SIGTERM the server stops accepting requests and lets those in progress finish, for at most 20 s. Docker's default stop timeout (10 s) is shorter, so the README says `docker stop -t 30`.
+- **Connection pool:** 10 connections per instance (`DB_POOL_SIZE`), and a request waits at most 5 s for one instead of Hikari's 30 s. When the database is down, requests fail quickly instead of piling up. (Hikari's timeout is a plain number of milliseconds: `5s` stopped the application at startup, caught by the first test run.)
+
+#### 5. "The API document says what it is and how it's secured"
+
+The OpenAPI document gets a title, the build's version, and one security scheme: the access-token cookie, under the name the running profile uses (`access_token` locally, `__Host-access_token` in production). It applies to every operation except login, refresh and logout. In Swagger UI the cookie comes from calling `/auth/login`; nobody pastes a token.
+
+#### 6. "A README for operators and newcomers"
+
+Three new sections: **Architecture** (a diagram and the main design choices), **Deploy the back end** (build, run, ports, the probes table, stopping, pool sizing against PostgreSQL's `max_connections`), and **Add a feature** (package, migration, permissions, endpoints, errors, audit, tests, with `role/` as the model).
+
+### Verification
+
+| Check | How | Result |
+|---|---|---|
+| Probes, ports, exposure | `ActuatorTest`, real server on two random ports | Probes open without a login; no Actuator on the API port; unexposed endpoints reveal nothing; mail down → health 503, readiness 200 |
+| API document | `ApiDocsExposedTest` | Title, version, cookie scheme with the profile's name, public operations without a requirement |
+| The real image | Run under `prod` with throwaway Postgres and Redis on a private network | `healthy`, readiness 200, login 200, uid 10001, JSON logs, "Graceful shutdown complete" in 1 s |
+| CI file | Parsed with a YAML parser | Four jobs; the image job after the build |
+
+Everything the smoke test started was removed afterwards.
+
+### Decisions
+
+- **A separate port**, not authenticated endpoints on the API port: Prometheus and orchestrators can't sign in with a cookie, and a port is easy to keep off the public network.
+- **Readiness on the database only**, for the reason above.
+- **The Maven wrapper in the image**, not a Maven image: one Maven version everywhere.
+- **No image published yet:** where and how is OPS-03/OPS-04's subject.
+
+### What's next
+
+TST-01, back-end testing, the last step of stage A7.

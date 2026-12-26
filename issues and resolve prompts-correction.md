@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 37 done · 6 partial · 13 open · 2 obsolete · 1 deferred (updated 2026-12-26: LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 38 done · 5 partial · 13 open · 2 obsolete · 1 deferred (updated 2026-12-26: OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -71,7 +71,7 @@
 | [CFG-03](#cfg-03) | ✅ DONE | `f22721d` and `a97068c`. Images pinned, healthchecks, ports on `127.0.0.1`. Backend and frontend services handed over to OPS-01 step 1. |
 | [CFG-04](#cfg-04) | ✅ DONE | `10a38c5`. Mail copy, subjects and `FRONTEND_BASE_URL` handed over to BUG-06. |
 | [CFG-05](#cfg-05) | ✅ DONE | `60afa07`. Coverage threshold to TST-01, Spotless binding to HYG-01. |
-| [OPS-01](#ops-01) | 🟡 PARTIAL | Back-end CI (step 5) done in `89b6016`, first run on GitHub green. Front-end CI moved to OPS-02. Steps 1, 2, 4, 6 and 7 still open. |
+| [OPS-01](#ops-01) | ✅ DONE (back end) | CI in `89b6016`; the rest in `fb3174a`: back-end image (digest-pinned, non-root, healthcheck) built by CI, Actuator on port 8081 with its own security chain, graceful shutdown, Hikari limits, OpenAPI metadata, README. Front-end image in B7, front-end CI in OPS-02. |
 | [LOG-01](#log-01) | ✅ DONE (back end) | `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end (steps 9-14) in stage B6. |
 | [TST-01](#tst-01) | 🟡 PARTIAL | Backend foundation exists: 87 tests. Frontend specs are still CLI stubs. |
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
@@ -1810,7 +1810,18 @@ Clean up assofin/pom.xml:
 <a id="ops-01"></a>
 ### OPS-01 🟠 No delivery or operations foundation
 
-> **🟡 PARTIAL** · Back-end part of step 5 done in commit `89b6016`, and its first run on GitHub is green. **Still open:** steps 1, 2, 4, 6 and 7. Step 3 belongs to [LOG-01](#log-01), and front-end CI to [OPS-02](#ops-02). See "State of step 5" below.
+> **✅ DONE (back end)** (2026-12-26) · Step 5 in `89b6016`; steps 1, 2, 4, 6 and 7 in `fb3174a` (11 files, +412). Step 3 was [LOG-01](#log-01). Full build: **382 tests** pass (376 before + 6), then Checkstyle and formatting. Explained in `realized tasks explanation.md`. **Left for later:** the front-end image (stage B7), front-end CI ([OPS-02](#ops-02)), publishing and deploying ([OPS-03](#ops-03), [OPS-04](#ops-04)).
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Back-end Dockerfile | ✅ `assofin/Dockerfile`: build stage `eclipse-temurin:21-jdk-alpine` with the Maven wrapper (not a Maven image: same Maven as everyone; dependency cache mount; tests skipped, CI runs them), runtime `eclipse-temurin:21-jre-alpine`; both **pinned by digest** (Java 21.0.13.1+2), as in CI. Spring Boot layers (`jarmode=tools extract --layers --launcher`), uid/gid 10001, `HEALTHCHECK` on readiness (port from `MANAGEMENT_PORT`), exec-form `ENTRYPOINT` (Java gets SIGTERM), `MaxRAMPercentage=75`, `ExitOnOutOfMemoryError`. No configuration or profile baked in. `.dockerignore` keeps `target/`, IDE files and `.env` out. CI job "Build the Docker image" (after the build job, not published) also fails if the image would run as root. Front-end image: stage B7 |
+> | 2. Actuator | ✅ `spring-boot-starter-actuator` + `micrometer-registry-prometheus`, on **port 8081 only** (`MANAGEMENT_PORT`). Exposed: `health` (liveness, readiness), `info` (build via `build-info`, java), `metrics`, `prometheus`. **Readiness = `readinessState` + `db`**: Redis and mail appear in `/actuator/health` but don't take the instance out of service (logins work without Redis, AUTH-01). Components shown, details only in `dev`. **Found by the test:** the API's deny-by-default chain also covers the management port (every probe got 401). Added `managementSecurityFilterChain` (`@Order(1)`, `EndpointRequest`): the four endpoints open, any other Actuator endpoint denied even if exposed later; an unexposed one gets the API chain's 401 |
+> | 4. Shutdown and pool | ✅ `server.shutdown: graceful` (Boot's default, pinned), `spring.lifecycle.timeout-per-shutdown-phase: 20s`. Hikari: `maximum-pool-size: ${DB_POOL_SIZE:10}`, `connection-timeout: 5000` (a plain number of milliseconds: `5s` failed at startup) |
+> | 6. README | ✅ New sections: Architecture (diagram, sign-in, authorization, errors, layout), Deploy the back end (build, run, ports, probes table, stopping with `docker stop -t 30`, pool vs `max_connections`), Add a feature (seven steps, `role/` as the model). `MANAGEMENT_PORT` and `DB_POOL_SIZE` in the variables table; the image job in the CI table |
+> | 7. OpenAPI | ✅ `OpenApiDocumentation`: title, version from the build, `apiKey` security scheme `in: cookie` under the active profile's cookie name (`AuthCookieProperties`), applied to the whole document; `PublicEndpoints` marked with an empty requirement |
+>
+> **Verified:** `ActuatorTest` (5, real server on random ports: probes without a login, the API port has no Actuator, unexposed endpoints reveal nothing, and with no SMTP server in tests, health 503 while readiness stays 200). `ApiDocsExposedTest` (+1). **Smoke test of the real image** under `prod` with throwaway Postgres and Redis on a private network (all removed afterwards): container `healthy`, readiness 200, health 503 (mail host unreachable, by design), Actuator on the API port 401, login 200, process uid 10001, JSON logs, `docker stop` → "Graceful shutdown complete" in 1 s (exit code 143 = normal SIGTERM). The CI file parsed (jobs `build`, `dependency-scan`, `docker-image`, `secret-scan`).
+>
 
 **Correction:** step 2: remove `redis` from health until Redis returns. Step 3 is owned by [LOG-01](#log-01). Do step 5 (CI) **early**, not late: a CI build would have caught [FE-09](#fe-09) the day it happened.
 
@@ -2787,7 +2798,7 @@ release rolls back by itself.
 | A4 | One error contract | ~~[BUG-11](#bug-11)~~ ✅, ~~[ERR-01](#err-01)~~ ✅. **Done 2026-12-23** |
 | A5 | Extensible authorization | ~~[ARC-01](#arc-01)~~ ✅, ~~[BUG-09](#bug-09)~~ ✅, ~~[BUG-10](#bug-10)~~ ✅, ~~[PER-03](#per-03)~~ ✅. **Done 2026-12-24** |
 | A6 | Hardened authentication | ~~[BUG-04](#bug-04)~~ ✅, ~~[BUG-05](#bug-05)~~ ✅, ~~[SEC-09](#sec-09)~~ ✅, ~~[AUTH-01](#auth-01)~~ ✅ (back end), ~~[AUTH-02](#auth-02)~~ ✅, ~~[SEC-08](#sec-08)~~ ✅, ~~[SEC-06](#sec-06)~~ ✅. **Done 2026-12-26** |
-| A7 | Observable and deployable | ~~[LOG-01](#log-01)~~ ✅ (back end, finishes the back end of [SEC-02](#sec-02)), the rest of [OPS-01](#ops-01) (back end), [TST-01](#tst-01) (back end) |
+| A7 | Observable and deployable | ~~[LOG-01](#log-01)~~ ✅ (back end, finishes the back end of [SEC-02](#sec-02)), ~~the rest of [OPS-01](#ops-01)~~ ✅ (back end), [TST-01](#tst-01) (back end) |
 
 **Stage A is done when** `./mvnw verify` passes in CI, with architecture rules and a coverage threshold enforced.
 
