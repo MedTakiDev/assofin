@@ -33,8 +33,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-02](#fe-02-strict-typescript-and-template-checking) | B2 | `0e3452a` | ✅ DONE |
 | [FE-08](#fe-08-front-end-tooling-readme-and-accessibility-basics) | B2 | `52c543b` | ✅ DONE |
 | [FE-06](#fe-06-apiservice-interceptors-and-a-single-origin-in-development) | B2 | `7e563b3` | ✅ DONE |
+| [OPS-02](#ops-02-front-end-ci) | B2 | `943be88` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26); next is stage B3 (SEC-07). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2620,3 +2621,69 @@ The 408 gets its own message ("The server took too long to answer"). Otherwise i
 ### What's next
 
 OPS-02: the front end's CI (lint, formatting, build, tests), the last step of stage B2.
+
+---
+
+## OPS-02: front-end CI
+
+> Stage B2 of the plan (section 8), the fourth and last step. Done in `943be88` (2026-12-26): 19 files, +3157 / −2777 lines, nearly all in `package-lock.json`. **This completes stage B2.** The workflow runs on GitHub from the next push.
+
+### The problem
+
+The back end was checked on every push; the front end wasn't. FE-09 showed the cost: the front end stopped compiling and nobody noticed for weeks. The Node version wasn't declared anywhere either, so a build could use a different Node than a developer did.
+
+### Two things to fix before CI could start
+
+A check that is red from day one teaches people to ignore it. Two would have been red:
+
+| Blocker | Fix |
+|---|---|
+| **The tests** had never passed: one CLI stub didn't compile, seven lacked the services they need | Minimal fixes: the guard stub calls `permissionGuard('role')` correctly; the others get their providers from one helper, `src/testing/test-providers.ts`. The `App` stub checked for a heading that never existed; it now checks the `<main>` from FE-08. Real tests remain TST-01's front-end part (stage B7) |
+| **19 known vulnerabilities** in the installed packages, 2 critical | An earlier "fix frontend audit" had pinned `vite` to 8.3.3, now vulnerable itself: raised to 8.3.7. `npm audit fix`, without `--force`, updated the build tools within their declared ranges. The Angular runtime didn't change |
+
+Three moderate findings were left, in `glob` 11 and `minimatch` 10. Only the `.env` builder uses them, and its newest version requires `glob` 11, while the fixes are in a later major version. None of the three can be reached: the builder only matches its own fixed patterns, never cancels a search, and never calls the affected function. They're recorded as exceptions, each with a reason and an expiry date (2027-03-31), under the same rule as the back end. After that date the scan fails again, so they get reviewed.
+
+### The commit, point by point
+
+#### 1. "The same Node everywhere"
+
+`.nvmrc` holds `22.22.3`, the minimum Angular 22 accepts. CI reads it, and so does `nvm use`. `engines` in `package.json` repeats Angular's range.
+
+#### 2. "The workflow"
+
+`frontend-ci.yml` follows the back end's rules: read-only permissions, Actions pinned by commit hash, no secrets, one run per branch.
+
+| Job | Steps |
+|---|---|
+| Lint, test and build | `npm ci` (exactly the lock file) → ESLint → Prettier check → tests with coverage → production build |
+| Scan dependencies | OSV-Scanner on `package-lock.json`, same image as the back end |
+
+It keeps two artifacts: the coverage report on every run, and the JUnit test results when a run fails. The `.env` value is set explicitly (empty: the API on the same origin). The git hook is switched off on the runner.
+
+#### 3. "Coverage that measures something"
+
+The first coverage report was empty (0 of 0 lines), probably because the `.env` builder's Vitest support is still experimental. Telling coverage which files to measure (`coverageInclude` in `angular.json`) fixed it. Today: 57 % of statements and 53 % of lines. There's no minimum yet; TST-01 front end sets one once real tests exist.
+
+#### 4. "Updates that arrive together"
+
+Dependabot now watches the front end weekly. The Angular packages come in **one** pull request, because they must share a version; updated separately, each would break the build.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `actionlint` on both workflows | Clean |
+| A fresh copy (no `node_modules`, no `.env`) with an empty npm cache | Every step passes; coverage and test results written |
+| A type error | The build fails |
+| A `console.log` | The lint fails |
+| A wrong test expectation | The tests fail (1 of 38) |
+| A known-vulnerable package added | The scan fails |
+
+### Not done
+
+- **The first run on GitHub** happens after the push. Dependabot reads its configuration only from `main`.
+- **Bundle size:** 527 kB against a 500 kB budget, a warning for now.
+
+### What's next
+
+Stage B3: SEC-07, CSRF protection for the cookie-based sign-in. FE-06's proxy made it possible.

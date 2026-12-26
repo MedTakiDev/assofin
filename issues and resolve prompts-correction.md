@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 43 done · 4 partial · 9 open · 2 obsolete · 1 deferred (updated 2026-12-26: FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 44 done · 4 partial · 8 open · 2 obsolete · 1 deferred (updated 2026-12-26: OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -86,7 +86,7 @@
 | [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
 | [AUTH-01](#auth-01) | ✅ DONE (back end) | `db3bf4e` + corrections `6662806`: rotated opaque refresh tokens in Redis, losing tab 204, honest logout 503. Silent refresh in Angular is stage B5; AUTH-02 replaces the token format. |
 | [AUTH-02](#auth-02) | ✅ DONE | `bd28e2b`: refresh token = signed, versioned JWT (own key); one Redis record per session (100 rotations: 1 record, 1 index entry); user checked before the rotation; cookie gets the time left. Small follow-ups listed in the sticker. |
-| [OPS-02](#ops-02) | ⬜ OPEN | **New. CI for the front end.** Stage B2, needs FE-09 and FE-08. |
+| [OPS-02](#ops-02) | ✅ DONE | `943be88`: `frontend-ci.yml` (lint, format, tests with coverage, build; OSV scan), `.nvmrc`, Dependabot npm with Angular grouped. 19 vulnerabilities fixed, 3 unreachable ones excepted. Test suite green (38). First GitHub run after the push. |
 | [OPS-03](#ops-03) | ⬜ OPEN | **New. CD for the back end.** Stage D, needs a target server. |
 | [OPS-04](#ops-04) | ⬜ OPEN | **New. CD for the front end.** Stage D, after OPS-03. |
 
@@ -2686,7 +2686,23 @@ Commit message: "feat(security): signed refresh tokens, one Redis record per ses
 <a id="ops-02"></a>
 ### OPS-02 🟠 No CI for the front end
 
-> **⬜ OPEN** · New (2026-11-08). Takes over the front-end part of step 5 of [OPS-01](#ops-01). Stage B2.
+> **✅ DONE** (2026-12-26) · Commit `943be88` (19 files, +3157 / −2777, nearly all in `package-lock.json`). Explained in `realized tasks explanation.md`. **This completes stage B2.** Not yet run on GitHub: the first run comes with the push, and Dependabot reads its file only from `main`.
+>
+> **Two blockers fixed first** (a CI that is red from day one teaches people to ignore it): **the test suite**, red since FE-09: the 8 broken stub specs fixed minimally (`permission-guard.spec.ts` calls the factory; the others get providers from a shared `src/testing/test-providers.ts`; `App`'s stub asserted an `<h1>` that never existed, it now checks the FE-08 `<main>`). Real tests stay with [TST-01](#tst-01) (B7). **19 known vulnerabilities** in `package-lock.json` (2 critical, 5 high): the `vite` override from "fix frontend audit" (8.3.3, itself vulnerable now) raised to 8.3.7, then `npm audit fix` without `--force` (build tools only: `@angular/build`/`cli` 22.2.4 → 22.3.2, `@ngx-env/builder` 22.0.0 → 22.1.0; the Angular runtime unchanged). Three moderate findings remain in `glob` 11 / `minimatch` 10, used only by `@ngx-env/builder` 22.1.0 (latest, requires `glob ^11`); unreachable (only `glob.sync` on its own patterns, no `AbortSignal`, no `minimatch.escape()`), so excepted in `assofin-frontend/osv-scanner.toml` with reasons and expiry 2027-03-31.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Node version | ✅ `.nvmrc` `22.22.3` (Angular 22's minimum, the developer's version); `engines` copies Angular's range; `setup-node` reads `.nvmrc` |
+> | 2. Workflow | ✅ `.github/workflows/frontend-ci.yml`: push + PR to `main`, `contents: read`, concurrency per ref, timeouts, `ubuntu-24.04`, Actions by commit hash (`setup-node` v6.5.0 `2499707…`), `persist-credentials: false`, no secrets |
+> | 3. Lint, test and build | ✅ `npm ci` → `lint` → `format:check` → `test:ci` (JUnit to `test-results/`) → `build`; `HUSKY=0` so `npm ci` doesn't install the hook |
+> | 4. `NG_APP_API_BASE_URL` | ✅ Set explicitly to `""` (same origin, valid since FE-06) |
+> | 5. Artifacts | ✅ `frontend-coverage-report` (unless cancelled), `frontend-test-results` on failure. **Coverage was empty** (0/0, the builder's experimental Vitest support): fixed with `coverageInclude` and reporters in `angular.json`. Now 57.4 % statements, 76.5 % branches, 52.9 % lines; no minimum yet (B7). `test-results/` added to `.gitignore` |
+> | 6. Dependency scan | ✅ OSV-Scanner on `package-lock.json`, same image digest as the back end, exceptions in `assofin-frontend/osv-scanner.toml` under the same rule |
+> | 7. Dependabot | ✅ npm for `/assofin-frontend`, weekly; group `angular`: `@angular/*`, `@angular-devkit/*`, `@schematics/angular`, `angular-eslint` |
+> | 8. No second gitleaks | ✅ Noted in the workflow header |
+> | 9. README | ✅ Root CI table: the two front-end jobs and their local commands, the front-end exceptions file; front-end README: Node version, what CI checks |
+>
+> **Verified:** `actionlint` v1.7.12 (by digest, with shellcheck) on both workflows: clean. **Fresh copy** of only the files git sees (no `node_modules`, no `.env`), empty npm cache: every step passes, coverage and JUnit written. **Mutations,** each reverted: type error → `build` fails (TS2322); `console.log` → `lint` fails (`no-console`); wrong expectation → `test:ci` fails (1 failed, 37 passed); `lodash@4.17.20` added → scan fails (4 vulnerabilities). Bundle: budget warning, 527 kB of 500 kB.
 
 **Where:** `.github/workflows/frontend-ci.yml` (new), `.github/dependabot.yml`, `assofin-frontend/package.json`.
 **Problem:** the back end is checked on every push, the front end is not. [FE-09](#fe-09) shows the cost: the front end stopped compiling and nobody noticed, because nothing builds it automatically. A CI job can't be added today, because a check that is always red teaches people to ignore CI. `package.json` has no `lint` script yet ([FE-08](#fe-08)), and the Node version is not declared anywhere (no `engines`, no `.nvmrc`), so a build can use a different Node than a developer does.
@@ -2869,7 +2885,7 @@ release rolls back by itself.
 | Step | Goal | Issues |
 |---|---|---|
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
-| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, CI for the front end ([OPS-02](#ops-02)) |
+| B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | [SEC-07](#sec-07) |
 | B4 | Error and API contract | [FE-03](#fe-03), [FE-05](#fe-05) |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
