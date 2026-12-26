@@ -1,5 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import {HttpClient, HttpContext, HttpHeaders, HttpParams} from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpErrorResponse,
+  HttpHeaders,
+  HttpParams,
+} from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
 
 import { APP_CONFIG } from '@core/config/app.config';
@@ -55,8 +61,13 @@ export class ApiService {
       .pipe(catchError(this.formatErrors));
   }
 
-  private formatErrors(error: any): Observable<never> {
+  /**
+   * Rethrows the response body (an ApiProblem for API errors, see toApiProblem), or a generic
+   * message when there is none: a network failure, or an error that isn't an HTTP response.
+   */
+  private formatErrors(error: unknown): Observable<never> {
     console.error('API Error Occurred:', error);
-    return throwError(() => error?.error ?? { message: 'A network error occurred.' });
+    const body: unknown = error instanceof HttpErrorResponse ? error.error : undefined;
+    return throwError(() => body ?? { message: 'A network error occurred.' });
   }
 }

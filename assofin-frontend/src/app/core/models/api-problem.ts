@@ -16,7 +16,12 @@ export interface ApiProblem {
   /** Stable code, e.g. 'BAD_CREDENTIALS', 'ENTITY_NOT_FOUND', 'VALIDATION_FAILED'. */
   code: string;
   timestamp: string;
-  /** 5xx only: the id of the matching server log entry, to quote to support. */
+  /**
+   * The request's id, on every error the API returns (also in the X-Request-Id header). Quote it
+   * to support: the server's log lines for this request carry it.
+   */
+  requestId?: string;
+  /** 5xx only: the same value as requestId, kept for clients that read this name. */
   errorId?: string;
   /** VALIDATION_FAILED only. `field` is absent for a rule on the whole object. */
   errors?: { field?: string; message: string }[];
