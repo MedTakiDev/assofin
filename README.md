@@ -93,6 +93,8 @@ Production has no `.env`. The deployment platform injects these as real environm
 
 `ProductionProfileStartupTest` starts the application with exactly the required variables, so this table and the code can't drift apart.
 
+**Behind a reverse proxy**, set `SERVER_FORWARD_HEADERS_STRATEGY=native`. Login and refresh limits (SEC-06) count per client address, and without this setting every client has the proxy's address: one guesser would block everyone. Tomcat then takes the client address from `X-Forwarded-For`, trusting the header only from private addresses; if the proxy has a public one, list it in `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`. Never enable it without a proxy: clients could then choose their own address.
+
 ## Database migrations
 
 The schema is managed by **Flyway**, in every profile. The migrations are in `assofin/src/main/resources/db/migration` and run automatically at startup, in version order. Hibernate only validates (`ddl-auto: validate`): if the entities don't match the tables, the application stops at startup.

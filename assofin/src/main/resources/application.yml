@@ -111,6 +111,15 @@ application:
       idle-ttl: 8h # unused for this long: log in again
       absolute-ttl: 7d # at most this long after the login, however active
       reuse-grace: 10s # a rotated token sent again within this window is a race (two tabs), not a theft
+    # SEC-06: brute-force limits on /auth/login and /auth/refresh, counted in Redis. Per email and per
+    # client address; a refused attempt gets 429 with Retry-After. The address is the one the server
+    # sees: behind a reverse proxy, set server.forward-headers-strategy (see AuthThrottle).
+    auth-throttle:
+      max-failures-per-email: 10
+      max-failures-per-address: 50
+      failure-window: 15m
+      max-requests-per-address: 60 # login and refresh, failed or not
+      request-window: 1m
     jwt:
       secret-key: ${JWT_SECRET_KEY}
       # A duration such as 24h or 15m. A plain number is read as milliseconds.

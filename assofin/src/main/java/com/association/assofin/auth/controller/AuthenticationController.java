@@ -36,13 +36,17 @@ public class AuthenticationController {
 
     /**
      * Authenticates with email and password. Both tokens go only into HttpOnly cookies, never into the
-     * body, so scripts in the page can't read them.
+     * body, so scripts in the page can't read them. 429 with {@code Retry-After} when too many attempts
+     * failed for the email or from the address (SEC-06), before the password is checked.
      */
     @PostMapping("/login")
     public ResponseEntity<AuthenticationResponseDTO> authenticate(
             @RequestBody @Valid AuthenticationRequestDTO authenticationRequest,
+            HttpServletRequest httpServletRequest,
             HttpServletResponse httpServletResponse) {
-        setSessionCookies(httpServletResponse, authService.authenticate(authenticationRequest));
+        setSessionCookies(
+                httpServletResponse,
+                authService.authenticate(authenticationRequest, httpServletRequest.getRemoteAddr()));
 
         AuthenticationResponseDTO safeResponse =
                 AuthenticationResponseDTO.builder().message("Login successful").build();
@@ -55,12 +59,14 @@ public class AuthenticationController {
      *
      * <p>204 with two new cookies, or 204 <b>without</b> cookies when another request (a second tab)
      * rotated the same token a moment ago: that request is setting the new cookies, so this one must
-     * neither replace nor clear them, and the client simply retries. 401 when the session is over.
+     * neither replace nor clear them, and the client simply retries. 401 when the session is over. 429
+     * with {@code Retry-After} when the address sent too many requests (SEC-06); the cookies are kept.
      */
     @Operation(summary = "Renew the session with the refresh cookie")
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(HttpServletRequest request, HttpServletResponse response) {
-        RefreshResult result = authService.refresh(authCookieService.extractRefreshToken(request));
+        RefreshResult result =
+                authService.refresh(authCookieService.extractRefreshToken(request), request.getRemoteAddr());
         if (result instanceof RefreshResult.Renewed renewed) {
             setSessionCookies(response, renewed.tokens());
             return ResponseEntity.noContent().build();

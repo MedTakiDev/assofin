@@ -12,6 +12,7 @@ import com.association.assofin.shared.security.jwt.JwtProperties;
 import com.association.assofin.shared.security.jwt.JwtService;
 import com.association.assofin.shared.security.jwt.RefreshTokenClaims;
 import com.association.assofin.shared.security.refresh.RefreshTokenService.Rotation;
+import com.association.assofin.shared.security.throttle.AuthThrottle;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,6 +69,9 @@ class RefreshTokenRotationTest {
 
     @Autowired
     private StringRedisTemplate redis;
+
+    @Autowired
+    private AuthThrottle authThrottle;
 
     private final MutableClock clock = new MutableClock(T0);
     private final List<Object> events = new CopyOnWriteArrayList<>();
@@ -377,18 +381,20 @@ class RefreshTokenRotationTest {
             throw new DataAccessResourceFailureException("connection refused");
         };
 
-        assertThatThrownBy(() -> flow(databaseDown).refresh(login.token()))
+        assertThatThrownBy(() -> flow(databaseDown).refresh(login.token(), "192.0.2.1"))
                 .isInstanceOf(DataAccessResourceFailureException.class);
 
         assertThat(record(claims(login))).containsEntry("version", "1");
-        assertThat(flow(email -> user(true)).refresh(login.token())).isInstanceOf(RefreshResult.Renewed.class);
+        assertThat(flow(email -> user(true)).refresh(login.token(), "192.0.2.1"))
+                .isInstanceOf(RefreshResult.Renewed.class);
     }
 
     @Test
     void aDisabledUserHasTheSessionEndedBeforeAnyRotation() {
         IssuedRefreshToken login = service.issue(userId, EMAIL);
 
-        assertThat(flow(email -> user(false)).refresh(login.token())).isEqualTo(new RefreshResult.Refused(false));
+        assertThat(flow(email -> user(false)).refresh(login.token(), "192.0.2.1"))
+                .isEqualTo(new RefreshResult.Refused(false));
 
         assertThat(redis.hasKey(sessionKey(claims(login)))).isFalse();
     }
@@ -396,7 +402,7 @@ class RefreshTokenRotationTest {
     // ---- Helpers --------------------------------------------------------------------------------
 
     private AuthenticationService flow(UserDetailsService users) {
-        return new AuthenticationService(null, jwtService, service, users);
+        return new AuthenticationService(null, jwtService, service, users, authThrottle);
     }
 
     private AuthenticatedUser user(boolean enabled) {

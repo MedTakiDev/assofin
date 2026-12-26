@@ -430,4 +430,6 @@ For stage B5 (Angular):
 1. On a 401 (except from `/auth/login`, `/auth/refresh`, `/auth/logout`), call `/auth/refresh` **once**, shared between all requests that fail together, then retry each original request once.
 2. Treat both 204s the same way: JavaScript can't see `Set-Cookie`, and doesn't need to. If the losing 204 arrives before the winner's cookies are stored, wait briefly before retrying.
 3. A 401 from `/auth/refresh` means "sign in again". A 503 means "try again later", not a logout.
+   A 429 (too many requests from this address, SEC-06) is not a logout either: keep the cookies and
+   wait for the `Retry-After` header's seconds.
 4. Never loop: one refresh attempt per failed request, and never replay a state-changing request blindly.

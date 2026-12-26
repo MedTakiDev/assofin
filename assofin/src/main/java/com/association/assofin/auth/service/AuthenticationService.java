@@ -9,12 +9,17 @@ import com.association.assofin.shared.security.jwt.RefreshTokenClaims;
 import com.association.assofin.shared.security.refresh.IssuedRefreshToken;
 import com.association.assofin.shared.security.refresh.RefreshTokenService;
 import com.association.assofin.shared.security.refresh.RefreshTokenService.Rotation;
+import com.association.assofin.shared.security.throttle.AuthThrottle;
+import com.association.assofin.shared.security.throttle.AuthThrottle.LoginAttempt;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -23,7 +28,8 @@ import org.springframework.stereotype.Service;
 /**
  * Login, session renewal and logout. The access token is a short JWT checked by the filter without
  * Redis (the user is read from PostgreSQL on each request). The refresh token is a JWT of its own kind,
- * rotated on every use, whose session lives in Redis (AUTH-01, AUTH-02).
+ * rotated on every use, whose session lives in Redis (AUTH-01, AUTH-02). Login and refresh attempts
+ * are limited by {@link AuthThrottle} (SEC-06).
  */
 @Slf4j
 @Service
@@ -33,6 +39,7 @@ public class AuthenticationService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final UserDetailsService userDetailsService;
+    private final AuthThrottle authThrottle;
 
     /** What {@link #refresh} gives back. */
     public sealed interface RefreshResult {
@@ -43,9 +50,28 @@ public class AuthenticationService {
         record Refused(boolean concurrent) implements RefreshResult {}
     }
 
-    public IssuedTokens authenticate(AuthenticationRequestDTO authenticationRequest) {
-        var auth = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(
-                authenticationRequest.email(), authenticationRequest.password()));
+    /**
+     * Checks the limits first (429 before any password check), then the credentials. A wrong password,
+     * an unknown email and a locked or disabled account all count as one failure, so the limits reveal
+     * nothing about accounts. A failure of the server itself (the user couldn't be loaded) doesn't count.
+     *
+     * @param clientAddress the address the server sees, used for the per-address limits
+     */
+    public IssuedTokens authenticate(AuthenticationRequestDTO authenticationRequest, String clientAddress) {
+        LoginAttempt attempt = authThrottle.beginLogin(authenticationRequest.email(), clientAddress);
+        Authentication auth;
+        try {
+            auth = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(
+                    authenticationRequest.email(), authenticationRequest.password()));
+        } catch (RuntimeException e) {
+            // DaoAuthenticationProvider wraps a failure to load the user (database down) in
+            // InternalAuthenticationServiceException, itself an AuthenticationException: not a guess.
+            if (!(e instanceof AuthenticationException) || e instanceof InternalAuthenticationServiceException) {
+                authThrottle.loginCancelled(attempt);
+            }
+            throw e;
+        }
+        authThrottle.loginSucceeded(attempt);
         // Explicit check instead of `assert`, which the JVM skips unless started with -ea.
         if (!(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             throw new IllegalStateException("Authentication returned an unexpected principal type");
@@ -83,8 +109,11 @@ public class AuthenticationService {
      * </ol>
      * The database check and the Redis step are not one transaction: a user disabled between the two
      * still gets one renewal, and is refused at the next request (the filter reloads the user).
+     *
+     * @param clientAddress counted against the per-address request limit first (SEC-06)
      */
-    public RefreshResult refresh(@Nullable String refreshToken) {
+    public RefreshResult refresh(@Nullable String refreshToken, String clientAddress) {
+        authThrottle.checkRequest(clientAddress);
         Optional<RefreshTokenClaims> verified = refreshTokenService.verify(refreshToken);
         if (verified.isEmpty()) {
             return new RefreshResult.Refused(false);

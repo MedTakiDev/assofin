@@ -27,6 +27,8 @@ public enum BusinessErrorCodes {
     /** The refresh token is missing, expired, revoked or reused: sign in again (AUTH-01). */
     SESSION_EXPIRED(UNAUTHORIZED, "Session expired"),
     ACCESS_DENIED(FORBIDDEN, "Access denied"),
+    /** Too many login or refresh attempts; the response has a Retry-After header (SEC-06). */
+    TOO_MANY_ATTEMPTS(TOO_MANY_REQUESTS, "Too many attempts"),
 
     // Request errors detected by Spring MVC or Bean Validation
     VALIDATION_FAILED(BAD_REQUEST, "Validation failed"),

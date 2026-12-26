@@ -109,6 +109,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(problemDetails.serverError(exp.getCode(), errorId, exp.getMessage(), request.getRequestURI()));
     }
 
+    /**
+     * Login or refresh limits reached (SEC-06). {@code Retry-After} tells the client when to try again;
+     * the body is the same whichever limit was reached.
+     */
+    @ExceptionHandler(TooManyAttemptsException.class)
+    public ResponseEntity<ProblemDetail> handleTooManyAttempts(
+            TooManyAttemptsException exp, HttpServletRequest request) {
+        return ResponseEntity.status(exp.getCode().getHttpStatus())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(exp.retryAfterSeconds()))
+                .body(problemDetails.create(exp.getCode(), exp.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ProblemDetail> handleBadCredentials(BadCredentialsException exp, HttpServletRequest request) {
         return respond(BAD_CREDENTIALS, request);
