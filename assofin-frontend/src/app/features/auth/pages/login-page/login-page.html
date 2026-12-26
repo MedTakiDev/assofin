@@ -1,6 +1,7 @@
 <div class="auth-panel">
-  <form class="auth-form">
+  <!-- A div, not a form: LoginForm has its own <form>, and forms can't be nested (FE-09). -->
+  <div class="auth-form">
     <app-login-form (submitLogin)="onLogin($event)"/>
-  </form>
+  </div>
   <img alt="avatar-1" class="panel-img" src="/img/auth-side-image2.png">
 </div>

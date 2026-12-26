@@ -1,6 +1,10 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { IconField } from 'primeng/iconfield';
+import { InputIcon } from 'primeng/inputicon';
+import { InputPassword } from 'primeng/inputpassword';
+import { InputText } from 'primeng/inputtext';
 import { LoginRequestDto } from '@auth/dto/login-request.dto';
 
 @Component({
@@ -8,6 +12,10 @@ import { LoginRequestDto } from '@auth/dto/login-request.dto';
   imports: [
     ReactiveFormsModule, // <-- Added ReactiveFormsModule (Removed FormsModule)
     ButtonModule,
+    IconField,
+    InputIcon,
+    InputPassword,
+    InputText,
   ],
   styleUrl: './login-form.css',
   templateUrl: './login-form.html',

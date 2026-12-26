@@ -4,9 +4,10 @@ import { Router } from '@angular/router';
 import { LoginRequestDto } from '@auth/dto/login-request.dto';
 import { toApiProblem } from '@core/models/api-problem';
 import { messageSeverity, NotificationService } from '@core/services/notification.service';
+import { LoginForm } from '../../components/login-form/login-form';
 
 @Component({
-  imports: [],
+  imports: [LoginForm],
   selector: 'app-login-page',
   styleUrl: './login-page.css',
   templateUrl: './login-page.html',
