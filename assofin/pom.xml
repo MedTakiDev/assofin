@@ -28,6 +28,8 @@
         <jjwt.version>0.13.0</jjwt.version>
         <springdoc.version>3.1.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <jacoco.minimum.lines>0.90</jacoco.minimum.lines>
+        <jacoco.minimum.branches>0.75</jacoco.minimum.branches>
         <spotless.version>3.11.0</spotless.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
         <extra-enforcer-rules.version>1.12.1</extra-enforcer-rules.version>
@@ -258,7 +260,10 @@
                 </executions>
             </plugin>
 
-            <!-- Test coverage report in target/site/jacoco. The minimum threshold comes with TST-01. -->
+            <!-- Test coverage: report in target/site/jacoco, and a minimum that fails `verify` (TST-01).
+                 Set below the measured values (2026-12-26: 95.9 % of lines, 80.8 % of branches) so a
+                 new feature has room, but code arriving without tests does not. Raise it, don't
+                 lower it: if a change falls below, add the tests. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -276,6 +281,32 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <execution>
+                        <id>coverage-minimum</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.lines}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.branches}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

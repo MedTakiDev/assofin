@@ -170,7 +170,14 @@ cd assofin
 ./mvnw verify
 ```
 
-Tests need Docker (Testcontainers) but not `.env`.
+Tests need Docker (Testcontainers) but not `.env`. They start real PostgreSQL and Redis containers and run against them; nothing is mocked except where a test says so.
+
+- **Most tests** call the API through MockMvc with the full security chain, and assert the status code and the Problem Details body.
+- **`UserJourneyTest`** runs the real server and a client that keeps cookies like a browser: sign in, use the API, renew the session, sign out.
+- **`ArchitectureTest`** checks the package rules (ArchUnit).
+- **Coverage:** `verify` fails below 90 % of lines or 75 % of branches (`jacoco.minimum.*` in `pom.xml`). The report is in `assofin/target/site/jacoco/index.html`. If a change falls below, add tests rather than lowering the minimum.
+
+One class: `./mvnw test -Dtest=RoleManagementTest`.
 
 ## Code formatting
 
