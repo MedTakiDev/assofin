@@ -35,6 +35,7 @@ yarn-error.log
 /connect.lock
 /coverage
 /test-results
+/playwright-report
 /libpeerconnection.log
 testem.log
 /typings

@@ -70,13 +70,19 @@
           "builder": "@ngx-env/builder:unit-test",
           "options": {
             "coverageInclude": ["src/app/**/*.ts"],
-            "coverageReporters": ["text-summary", "html", "lcov"]
+            "coverageReporters": ["text-summary", "html", "lcov"],
+            "coverageThresholds": { "statements": 90, "branches": 85, "functions": 90, "lines": 90 }
           }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",
           "options": {
-            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html"]
+            "lintFilePatterns": [
+              "src/**/*.ts",
+              "src/**/*.html",
+              "e2e/**/*.ts",
+              "playwright.config.ts"
+            ]
           }
         }
       }

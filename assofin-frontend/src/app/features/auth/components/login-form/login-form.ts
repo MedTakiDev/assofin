@@ -1,6 +1,8 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { EyeIcon } from 'primeng/icons/eye';
+import { EyeSlashIcon } from 'primeng/icons/eyeslash';
 import { IconField } from 'primeng/iconfield';
 import { InputIcon } from 'primeng/inputicon';
 import { InputPassword } from 'primeng/inputpassword';
@@ -13,6 +15,8 @@ import { TranslocoPipe } from '@jsverse/transloco';
   imports: [
     ReactiveFormsModule, // <-- Added ReactiveFormsModule (Removed FormsModule)
     ButtonModule,
+    EyeIcon,
+    EyeSlashIcon,
     IconField,
     InputIcon,
     InputPassword,

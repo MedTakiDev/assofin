@@ -31,20 +31,42 @@ The values are checked when the app loads: a wrong one (`localhost:8080` without
 
 ## Scripts
 
-| Command                                   | What it does                                                            |
-| ----------------------------------------- | ----------------------------------------------------------------------- |
-| `npm start`                               | Development server with reload                                          |
-| `npm run build`                           | Production build into `dist/`, with strict type and template checking   |
-| `npm test`                                | Unit tests (Vitest) in watch mode                                       |
-| `npm run test:ci`                         | Unit tests once, with a coverage report in `coverage/`                  |
-| `npm run lint`                            | ESLint: Angular rules, template accessibility, no `console`, no `any`   |
-| `npm run format` / `npm run format:check` | Prettier: rewrite the files / only check them                           |
-| `npm run generate:api`                    | Validate the API contract and regenerate the TypeScript types from it   |
-| `npm run check:api`                       | Validate the contract; fail if the committed types are out of date (CI) |
+| Command                                   | What it does                                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm start`                               | Development server with reload                                                                      |
+| `npm run build`                           | Production build into `dist/`, with strict type and template checking                               |
+| `npm test`                                | Unit tests (Vitest) in watch mode                                                                   |
+| `npm run test:ci`                         | Unit tests once, with a coverage report in `coverage/`; fails below the coverage minimum            |
+| `npm run e2e`                             | End-to-end tests in Chromium against a running back end (see [End-to-end tests](#end-to-end-tests)) |
+| `npm run lint`                            | ESLint: Angular rules, template accessibility, no `console`, no `any`                               |
+| `npm run format` / `npm run format:check` | Prettier: rewrite the files / only check them                                                       |
+| `npm run generate:api`                    | Validate the API contract and regenerate the TypeScript types from it                               |
+| `npm run check:api`                       | Validate the contract; fail if the committed types are out of date (CI)                             |
 
-**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, `check:api`, lint, the formatting check, `test:ci` and the build, plus a scan of `package-lock.json` for known vulnerabilities. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
+**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, `check:api`, lint, the formatting check, `test:ci` and the build, a scan of `package-lock.json` for known vulnerabilities, and the end-to-end tests against a back end built from the same commit. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
 
 **Before each commit,** a git hook (husky and lint-staged) runs ESLint and Prettier on the staged front-end files and fixes what it can. `npm ci` and `npm install` install it, through the `prepare` script. To skip it once: `git commit --no-verify`. **From an IDE** (IntelliJ, VS Code started from the desktop): those don't read `~/.bashrc`, so the hook loads nvm's default Node itself. With another Node manager, make Node visible to the IDE (e.g. load it in `~/.profile` and log in again, or start the IDE from a terminal).
+
+## Tests
+
+- **Unit tests** (`*.spec.ts` next to each file, Vitest through `ng test`): services, guards, interceptors and components, with `HttpTestingController` instead of a server. `npm run test:ci` fails if coverage drops below **90 % of statements, functions and lines, or 85 % of branches** (`coverageThresholds` in `angular.json`; measured: about 98 % and 96 %). Raise the minimum when coverage grows, never lower it to let a change through.
+- **End-to-end tests** (`e2e/*.e2e.ts`, Playwright): the real app in a real browser against the real API. They find what unit tests can't, such as an element covering a button.
+
+### End-to-end tests
+
+They sign in as the back end's bootstrap admin, so they need a running back end and its credentials:
+
+1. Start the back end as usual (root README, "Run the back end locally"). Use a database you don't mind tests signing in to; the tests change no data.
+2. Run, with the `ADMIN_EMAIL` and `ADMIN_PASSWORD` of that back end:
+
+   ```bash
+   npx playwright install chromium   # once: downloads the browser
+   E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... npm run e2e
+   ```
+
+Playwright starts `npm start` itself, or reuses one already running. `E2E_BASE_URL` and `E2E_API_HEALTH_URL` change where it looks (defaults: `http://localhost:4200` and the back end's readiness check on port 8081). A failed test keeps a screenshot and a trace in `test-results/e2e/`: `npx playwright show-trace <file>`.
+
+On CI, the `e2e` job starts PostgreSQL and Redis, builds and starts the back end, and generates every secret for that run only: none is stored anywhere.
 
 ## Structure
 

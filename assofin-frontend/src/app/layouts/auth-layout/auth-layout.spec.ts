@@ -1,23 +1,21 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AuthLayout } from './auth-layout';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideTestI18n } from '../../../testing/i18n';
+import { AuthLayout } from './auth-layout';
 
+/** The signed-out frame: the page, the language choice, a decorative background. */
 describe('AuthLayout', () => {
-  let component: AuthLayout;
-  let fixture: ComponentFixture<AuthLayout>;
-
-  beforeEach(async () => {
+  it('holds the routed page, the language switcher, and an image screen readers skip', async () => {
     await TestBed.configureTestingModule({
       imports: [AuthLayout],
-      providers: [provideTestI18n()],
+      providers: [provideTestI18n(), provideRouter([])],
     }).compileComponents();
-
-    fixture = TestBed.createComponent(AuthLayout);
-    component = fixture.componentInstance;
+    const fixture = TestBed.createComponent(AuthLayout);
     await fixture.whenStable();
-  });
+    const root = fixture.nativeElement as HTMLElement;
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+    expect(root.querySelector('router-outlet')).not.toBeNull();
+    expect(root.querySelector('app-language-switcher select')).not.toBeNull();
+    expect(root.querySelector('img.bg-image')?.getAttribute('alt')).toBe('');
   });
 });

@@ -6,20 +6,15 @@
 
   <div class="form-fields-container">
     <label for="email">{{ 'login.email' | transloco }}</label>
-    <p-iconfield>
-      <input
-        [placeholder]="'login.emailPlaceholder' | transloco"
-        autocomplete="username"
-        formControlName="email"
-        id="email"
-        pInputText
-        type="email"
-        variant="filled"
-      />
-      <p-inputicon>
-        <svg data-p-icon="user" />
-      </p-inputicon>
-    </p-iconfield>
+    <input
+      [placeholder]="'login.emailPlaceholder' | transloco"
+      autocomplete="username"
+      formControlName="email"
+      id="email"
+      pInputText
+      type="email"
+      variant="filled"
+    />
   </div>
 
   <div class="form-fields-container">
@@ -43,10 +38,12 @@
           class="mask-toggle"
           type="button"
         >
+          <!-- Drawn by EyeIcon and EyeSlashIcon (imported in login-form.ts): without them the <svg>
+               stays empty, invisible, and at its default size covers the Sign in button (TST-01). -->
           @if (mask()) {
             <svg data-p-icon="eye"></svg>
           } @else {
-            <svg data-p-icon="eye-slash"></svg>
+            <svg data-p-icon="eyeslash"></svg>
           }
         </button>
       </p-inputicon>
