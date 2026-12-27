@@ -1,3 +1,18 @@
 # FE-08: Prettier and ESLint on the staged front-end files (configuration: "lint-staged" in package.json).
 # Skip once with: git commit --no-verify
+
+# A git client started from the desktop (IntelliJ, VS Code, a git GUI) doesn't read ~/.bashrc, so a
+# Node installed with nvm isn't on its PATH. Load nvm's default version in that case.
+if ! command -v npx >/dev/null 2>&1; then
+  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+  # shellcheck disable=SC1091
+  [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+fi
+
+if ! command -v npx >/dev/null 2>&1; then
+  echo "pre-commit: Node.js (npx) not found on PATH. Make it visible to your git client," >&2
+  echo "e.g. load nvm in ~/.profile, or start the IDE from a terminal. See assofin-frontend/README.md." >&2
+  exit 1
+fi
+
 cd assofin-frontend && npx --no-install lint-staged
