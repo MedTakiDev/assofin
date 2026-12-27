@@ -38,8 +38,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-03](#fe-03-one-error-shape-one-place-one-message) | B4 | `da60ed9` | ✅ DONE |
 | [FE-05](#fe-05-a-committed-api-contract-and-types-generated-from-it) | B4 | `225d4fe`, `d380204` | ✅ DONE |
 | [FE-01](#fe-01-no-more-login-loop-one-session-state) | B5 | `929696b` | ✅ DONE |
+| [AUTH-01 front end](#auth-01-front-end-silent-session-refresh) | B5 | `70bb605` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) → FE-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2989,3 +2990,69 @@ The guards no longer catch errors, since there are none. One of them had comment
 - **A file missing from the commit:** `src/testing/auth-fixtures.ts`, the test data five specs import, was not committed, so front-end CI fails on `929696b`. A follow-up commit adds it.
 - **Not checked in a real browser** against the running back end.
 - **The guards' targets and routes** (`/dashboard`, the sign-in pages unguarded): FE-04.
+
+---
+
+## AUTH-01 front end: silent session refresh
+
+> Stage B5 of the plan (section 8), the second step; the front-end half of AUTH-01, whose back end was done in stage A6. Done in `70bb605` (2026-12-27): 10 files, +398 / −24 lines. The back end did not change.
+
+### The problem
+
+The access cookie is meant to last 15 minutes; the refresh cookie lasts up to 8 hours. The back end already renews a session (`POST /auth/refresh`), but the app never asked it to. So when the access cookie expired, the next call answered 401 and the app signed the user out, although their session was still valid. That is why section 8 said to keep a long access-token lifetime until this stage.
+
+### The fix: renew, then retry once
+
+When an API call answers 401, the app now renews the session and replays the call. The user sees only the data.
+
+| Situation | What happens |
+|---|---|
+| The access cookie expired | Refresh, then the call is retried once; nothing visible |
+| Several calls expire together | One refresh for all of them, then each is retried |
+| A form was being saved (POST) | Retried too, with its data and its CSRF header: a 401 means nothing was saved |
+| The refresh says the session is over (401) | Signed out, with one "session expired" message |
+| The refresh can't answer (503, network) or too many attempts (429) | "Try again later", and the user stays signed in |
+| The retried call gets 401 again | It stops there: never a loop |
+| Login, refresh or logout answers 401 | No refresh: a wrong password, or a session already ending |
+
+#### 1. "One refresh at a time"
+
+Two refreshes in parallel would both present the same refresh token, and the back end renews it only once (AUTH-02). So the first call that fails starts the refresh, and every call that fails meanwhile waits for that same one.
+
+#### 2. "A short wait before the retry"
+
+When two tabs refresh at once, one wins and gets new cookies; the other gets the same "OK" without cookies, and must wait until the browser has stored the winner's. JavaScript can't tell these two answers apart, so every retry waits 150 ms. That happens once per access-token lifetime, not on every call.
+
+#### 3. "Only a 401 is retried"
+
+A 401 means the security filter refused the request before any code ran, so replaying it is safe, even a save. A timeout or a server error may have done something, so they are never replayed.
+
+#### 4. "An outage is not a sign-out"
+
+As in FE-01: if the refresh fails because Redis or the network is down, or because of rate limiting, the call fails with that error, the user sees it, and the session is kept for the next attempt.
+
+#### 5. "Where it sits"
+
+A new interceptor, between the error interceptor and the timeout. It sees the 401 first, and the error interceptor only sees the final result, so a renewed session never shows a message. The session paths are in one file (`auth-endpoints.ts`), used both by the calls and by the list of calls never refreshed.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Front end | Lint, format and contract checks, 96 tests (85 before) and the build pass |
+| New tests | 11: renew and retry, parallel calls, a retried save, each refresh failure, no loop, the excluded calls, a 500 not retried, reopening the app |
+| No retry after the refresh | 5 tests fail |
+| One refresh per failed call | A test fails |
+| A 503 or 429 treated as a sign-out | 2 tests fail |
+| The interceptors in the wrong order | 10 tests fail |
+| Login, refresh and logout not excluded | 15 tests fail |
+
+### What it changes for you
+
+- **15-minute access tokens can be used everywhere now**, including your own `.env` (`JWT_EXPIRATION=15m`).
+- **Reopening the app** after a break keeps you signed in, as long as the refresh cookie is valid.
+
+### Not done
+
+- **Not watched through a real 15-minute expiry** in a browser against the running back end.
+- **Revoking sessions on a password change** (AUTH-01 step 8) still waits for a feature that changes passwords.

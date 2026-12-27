@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 48 done · 3 partial · 5 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 48 done · 3 partial · 5 open · 2 obsolete · 1 deferred (updated 2026-12-27: AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -84,7 +84,7 @@
 | [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
 | [FE-08](#fe-08) | ✅ DONE | `52c543b`: angular-eslint (a11y, `no-console`, `no-explicit-any`), Prettier scripts and a one-time format, husky + lint-staged, project README, focus after navigation, live login error. `test:ci` waits for the specs (B7). |
 | [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
-| [AUTH-01](#auth-01) | ✅ DONE (back end) | `db3bf4e` + corrections `6662806`: rotated opaque refresh tokens in Redis, losing tab 204, honest logout 503. Silent refresh in Angular is stage B5; AUTH-02 replaces the token format. |
+| [AUTH-01](#auth-01) | ✅ DONE | Back end `db3bf4e` + corrections `6662806`: rotated refresh tokens in Redis, losing tab 204, honest logout 503 (AUTH-02 replaced the token format). Front end `70bb605`: silent refresh on 401, one shared refresh, one retry, a 503/429 refresh is not a sign-out. 96 front-end tests. |
 | [AUTH-02](#auth-02) | ✅ DONE | `bd28e2b`: refresh token = signed, versioned JWT (own key); one Redis record per session (100 rotations: 1 record, 1 index entry); user checked before the rotation; cookie gets the time left. Small follow-ups listed in the sticker. |
 | [OPS-02](#ops-02) | ✅ DONE | `943be88`: `frontend-ci.yml` (lint, format, tests with coverage, build; OSV scan), `.nvmrc`, Dependabot npm with Angular grouped. 19 vulnerabilities fixed, 3 unreachable ones excepted. Test suite green (38). First GitHub run after the push. |
 | [OPS-03](#ops-03) | ⬜ OPEN | **New. CD for the back end.** Stage D, needs a target server. |
@@ -2536,7 +2536,7 @@ Commit message: "fix(frontend): restore component imports so the application com
 <a id="auth-01"></a>
 ### AUTH-01 🟠 Refresh tokens with rotation, stored in Redis
 
-> **✅ DONE (back end)** (2026-12-26) · Takes over step 4 of [SEC-09](#sec-09). Two commits: `db3bf4e` (the mechanism, 33 files, +1513 / −28) and `6662806` (the corrections, 10 files, +104 / −35). Full build: 303 tests pass (271 before AUTH-01, +30, +2), then the formatting check. The design is explained in `refresh token explained.md`, the choices in [section 9](#decision-tokens), the commits in `realized tasks explanation.md`.
+> **✅ DONE** (back end 2026-12-26, front end 2026-12-27) · Takes over step 4 of [SEC-09](#sec-09). Front end (step 10) in `70bb605` (10 files, +398 / −24), stage B5; see its table below. Two commits: `db3bf4e` (the mechanism, 33 files, +1513 / −28) and `6662806` (the corrections, 10 files, +104 / −35). Full build: 303 tests pass (271 before AUTH-01, +30, +2), then the formatting check. The design is explained in `refresh token explained.md`, the choices in [section 9](#decision-tokens), the commits in `realized tasks explanation.md`.
 >
 > | Step | Result |
 > |---|---|
@@ -2544,9 +2544,22 @@ Commit message: "fix(frontend): restore component imports so the application com
 > | 3-6. Properties, store, service, cookies | ✅ `db3bf4e`: `RefreshTokenProperties` (8 h, 7 d, 10 s, validated), `RefreshTokenStore` port and `RedisRefreshTokenStore` adapter, four Lua scripts, only SHA-256 hashes in Redis, `RefreshTokenService`, three new `AuthCookieService` methods |
 > | 7. Endpoints | ✅ Login sets both cookies; `POST /auth/refresh` (public) rotates; logout revokes the family. **Corrected in `6662806`:** the losing tab gets **204 without `Set-Cookie`** (was 401); logout answers **503 `SESSION_REVOCATION_UNAVAILABLE`** when Redis can't confirm, cookies still cleared (was 200) |
 > | 8. Revoke sessions on password change or disabling | ⏸️ `revokeAllForUser` is ready and tested, but no feature changes a password or disables a user yet. Call it when one does. Disabled users are already refused on each request and at refresh |
-> | 9. `JWT_EXPIRATION=15m` in `.env.example` | ✅ Done (keep a longer value in your own `.env` until B5, see section 8) |
-> | 10. Angular silent refresh | ⬜ Stage B5 |
+> | 9. `JWT_EXPIRATION=15m` in `.env.example` | ✅ Done. Since `70bb605` your own `.env` can use 15 minutes too (section 8) |
+> | 10. Angular silent refresh | ✅ `70bb605`, stage B5: see the front-end table below |
 > | 11. Tests | ✅ Rotation, race, reuse, revocation, absolute limit, no raw token in Redis, 16 concurrent refreshes, HTTP flow, Redis outage (refresh 503, logout 503, access-only login). Mutation checks: disabling the "already rotated" check fails 3 tests, storing the raw token fails 8 |
+>
+> **Front end, step 10 (`70bb605`, 2026-12-27).** The client rules of `refresh token explained.md`, section 13:
+>
+> | Rule | Result |
+> |---|---|
+> | 1. On 401, refresh once, shared, then retry once | ✅ `sessionRefreshInterceptor`: any API 401 except login, refresh and logout (`NO_REFRESH_ON_401` in `core/auth/auth-endpoints.ts`, the same paths `AuthRepository` calls) → `AuthService.refreshSession()` (one in-flight `POST /auth/refresh`, `shareReplay`, reset in `finalize`) → the request replayed once. Every method is retried: a 401 means the filter refused it before any code ran. Timeouts and 5xx never are |
+> | 2. Both 204s alike; wait if the winner's cookie isn't stored yet | ✅ Every retry waits `SESSION_REFRESH_SETTLE_MS` (150 ms, an injection token; 0 in tests): once per access-token lifetime, not per request |
+> | 3. Refresh 401 = sign in again; 503 and 429 = not a logout | ✅ Refresh 401 → the call's own 401 goes on, `errorInterceptor` clears the session and says it expired, once. 503, 429, network → the call fails with **that** error (rebuilt as an `HttpErrorResponse`, `Retry-After` kept), shown by `errorInterceptor`, session kept |
+> | 4. Never loop | ✅ The retry's errors go on as they are: a second 401 is not refreshed again. Refresh itself is excluded |
+> | Interceptor order | credentials → error → **sessionRefresh** → timeout: `errorInterceptor` sees only the final outcome, and the retry gets its own time limit |
+>
+> **Bonus:** reopening the app after the access cookie expired keeps the user signed in (`GET /users/me` → 401 → refresh → retried).
+> **Tests:** `session-refresh-interceptor.spec.ts` (11): renewed and retried, three parallel calls sharing one refresh, a POST retried with its body and CSRF header, refresh 401 / 503 / 429, no loop, login and logout never refreshed, a 500 not retried, reopening the app. Three older specs updated (a 401 now tries the refresh first). **Verified:** lint, format check, `check:api`, **96 tests** (85 before), build. **Mutations,** each reverted: no retry → 5 fail; one refresh per call → 1; 503/429 treated as sign-out → 2; refresh before `errorInterceptor` → 10; exclusions removed → 15. Not watched through a real 15-minute expiry in a browser. Also: the unused `TempTokenResponse { token }` type removed; front-end README updated.
 >
 > **Corrections (`6662806`), all four done:** losing tab 204; honest logout; `AuthenticationResponseDTO.token` removed (nothing read it, also removed from the Angular `AuthResponseDto` type, `tsc` clean); formatting of the two files an IDE had reformatted.
 >
@@ -2949,7 +2962,7 @@ release rolls back by itself.
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
 | B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, ~~[FE-05](#fe-05)~~ ✅. **Stage B4 complete (2026-12-27)** |
-| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
+| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, ~~[AUTH-01](#auth-01) (silent refresh)~~ ✅, [FE-04](#fe-04) |
 | B6 | Application shell | [FE-07](#fe-07), [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
 | B7 | Tested | [TST-01](#tst-01) (front end), the front-end image from [OPS-01](#ops-01) |
 
@@ -2994,7 +3007,7 @@ Open a new domain or feature only when all of these are true:
 | **FE-09 can't wait until the very end.** Every stage B issue needs a compiling app. | It opens stage B, not stage C. |
 | **[LOG-01](#log-01) and [TST-01](#tst-01) expect `POST /users`**, which won't exist yet. | Create test users through `UserRepository`. Add the `USER_CREATED` audit event in step C1. **TST-01:** the journey test uses the bootstrap administrator; the "new user signs in" step waits for that endpoint. |
 | **The Role and error API will change during stage A** (`/roles`, `role:read`, `ProblemDetail`) while the UI can't be run. | Expected. Stages B4 and B5 align the front end in one pass. |
-| **[AUTH-01](#auth-01) spans both stages.** | Keep the access token lifetime long until silent refresh works in B5. Then set 15 minutes. `.env.example` already says `15m`: until B5, set a longer `JWT_EXPIRATION` in your own `.env` if signing in again every 15 minutes is a problem. |
+| **[AUTH-01](#auth-01) spans both stages.** | ✅ Silent refresh works since `70bb605`: 15 minutes can now be used everywhere. Before it: keep the access token lifetime long until silent refresh works in B5. Then set 15 minutes. `.env.example` already says `15m`: until B5, set a longer `JWT_EXPIRATION` in your own `.env` if signing in again every 15 minutes is a problem. |
 | **[AUTH-02](#auth-02) rewrites part of AUTH-01.** | Two separate commits: AUTH-01 first, so there is a working version to compare with and return to. |
 | **[SEC-07](#sec-07) moves to the front-end stage.** | It needs the dev proxy from [FE-06](#fe-06) to be tested end to end. |
 | **Only the bootstrap admin exists until C1.** | No impact while the feature freeze holds. |

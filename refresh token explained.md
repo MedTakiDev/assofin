@@ -2,7 +2,7 @@
 
 > **Scope:** the back end after **AUTH-02** (2026-12-26, in the working tree until committed): the refresh token is a signed JWT with a version, and Redis keeps one record per session.
 > The previous design, **AUTH-01** (an opaque random token, every spent token kept until the session ends), is in git: `db3bf4e` and its corrections `6662806`. [Section 10](#10-what-changed-from-auth-01) lists the differences.
-> The front end doesn't refresh yet (stage B5), so it appears here only as "the client".
+> The front end refreshes since `70bb605` (AUTH-01 front end, stage B5): section 13 lists the rules it follows.
 > Checked by reading the code and running the full build: 337 tests pass, 93 of them on refresh, JWT, cookies and the Redis outage.
 
 **Contents:** [1. Summary](#1-summary) · [2. The two tokens](#2-the-two-tokens) · [3. What Redis contains](#3-what-redis-contains) · [4. Life cycle](#4-life-cycle) · [5. Time limits](#5-time-limits-and-the-cookies-lifetime) · [6. Why Redis](#6-why-redis) · [7. What is well engineered](#7-what-is-well-engineered) · [8. Limits and weaknesses](#8-limits-and-weaknesses) · [9. Code map](#9-code-map) · [10. What changed from AUTH-01](#10-what-changed-from-auth-01) · [11. The Lua scripts](#11-the-lua-scripts) · [12. Java constructs](#12-the-java-constructs-and-why-they-are-used) · [13. What the client will have to do](#13-what-the-client-will-have-to-do)
@@ -424,6 +424,8 @@ public sealed interface Rotation {
 ---
 
 ## 13. What the client will have to do
+
+> Done in `70bb605`: `sessionRefreshInterceptor` and `AuthService.refreshSession()` in the front end follow these four rules (150 ms wait before the retry).
 
 For stage B5 (Angular):
 
