@@ -147,6 +147,7 @@ Take `role/` as the model:
 5. **Errors:** throw a `BusinessException` subclass (`ResourceNotFoundException`, `ResourceAlreadyExistsException`, `BusinessRuleException`) with a code from `BusinessErrorCodes`; the error format follows.
 6. **Audit:** for a security-relevant change, add an `AuditEvent` and call `AuditLogger` in the service.
 7. **Tests:** an integration test with Testcontainers next to the existing ones (`role/controller/RoleManagementTest`), and `./mvnw clean verify`.
+8. **Contract:** a new endpoint or DTO changes the API contract, so `OpenApiContractTest` fails until you update it (see [API contract](#api-contract)). DTOs are records with a public `@Schema(name = ...)`; a field is required unless it is `@Nullable`; permission lists carry `@PermissionValues`.
 
 ## Logs
 
@@ -179,6 +180,23 @@ Tests need Docker (Testcontainers) but not `.env`. They start real PostgreSQL an
 - **Coverage:** `verify` fails below 90 % of lines or 75 % of branches (`jacoco.minimum.*` in `pom.xml`). The report is in `assofin/target/site/jacoco/index.html`. If a change falls below, add tests rather than lowering the minimum.
 
 One class: `./mvnw test -Dtest=RoleManagementTest`.
+
+## API contract
+
+`docs/api/openapi.json` is the API's OpenAPI document, committed, so every API change shows as a diff in the pull request (FE-05). The front end generates its TypeScript types from it.
+
+- **`OpenApiContractTest`** fails when the running API no longer matches the file. The file is normalized so it changes only with the API: keys sorted, no server URL, version `0.0.0`. Its path is the `openapi.contract` property in `assofin/pom.xml`; the front end's is in `assofin-frontend/api-contract.config.cjs`.
+- **Names are public:** every DTO record has `@Schema(name = "...")` (`UserProfile`, `Role`, `LoginRequest`...), so renaming a Java class doesn't change the contract. The test fails if a `...DTO` name leaks in. Generic wrappers keep springdoc's composed name (`PageResponseRole`).
+- **Fields:** a record field is required unless annotated `@Nullable`, which also allows `null` (`RecordNullabilityModelConverter`). A field of permission values is marked `@PermissionValues` and typed as the `Permission` enum, every permission of `PermissionRegistry`.
+- **Status codes:** a handler declares a status other than 200 with `@ResponseStatus`, which sets the real status and the documented one. A handler that builds its own `ResponseEntity` must document it with `@ApiResponse` (`ArchitectureTest`).
+- **When the change is intended:**
+
+  ```bash
+  cd assofin && ./mvnw test -Dtest=OpenApiContractTest -Dopenapi.update   # updates docs/api/openapi.json
+  cd ../assofin-frontend && npm run generate:api                         # updates the TypeScript types
+  ```
+
+  Commit both. Front-end CI (`npm run check:api`) fails if the contract isn't a valid OpenAPI document or the generated types don't match it.
 
 ## Code formatting
 

@@ -54,6 +54,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # FE-05: the contract must be a valid OpenAPI document, and the committed TypeScript types the
+      # ones generated from it (the back end's OpenApiContractTest keeps it equal to the real API).
+      # A contract change without `npm run generate:api` fails here. Paths: api-contract.config.cjs.
+      - name: Check the API types match the contract
+        run: npm run check:api
+
       - name: Lint
         run: npm run lint
 

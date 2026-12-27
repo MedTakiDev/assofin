@@ -4,6 +4,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
@@ -14,9 +15,12 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.GeneralCodingRules;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.persistence.Entity;
 import java.util.Set;
 import org.springframework.data.repository.Repository;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -53,6 +57,24 @@ class ArchitectureTest {
             .areAssignableTo(Repository.class)
             .should()
             .resideInAPackage("..repository..");
+
+    /**
+     * FE-05: a handler states its success status with {@code @ResponseStatus} (or the default 200),
+     * which sets the real status and the documented one at once. A handler that builds its own
+     * ResponseEntity hides the status from springdoc, so it must document it with {@code @ApiResponse}.
+     */
+    @ArchTest
+    static final ArchRule handlersThatBuildTheirResponseDocumentTheirStatus = methods()
+            .that()
+            .areDeclaredInClassesThat()
+            .areAnnotatedWith(RestController.class)
+            .and()
+            .haveRawReturnType(ResponseEntity.class)
+            .should()
+            .beAnnotatedWith(ApiResponse.class)
+            .orShould()
+            .beAnnotatedWith(ApiResponses.class)
+            .because("springdoc can't see a status set inside ResponseEntity, so the contract would say 200");
 
     // ---- Layers inside a feature ----------------------------------------------------------------
 

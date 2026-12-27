@@ -10,6 +10,8 @@ import com.association.assofin.shared.error.ProblemDetails;
 import com.association.assofin.shared.security.cookie.AuthCookieService;
 import com.association.assofin.shared.security.refresh.IssuedRefreshToken;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,7 +42,7 @@ public class AuthenticationController {
      * failed for the email or from the address (SEC-06), before the password is checked.
      */
     @PostMapping("/login")
-    public ResponseEntity<AuthenticationResponseDTO> authenticate(
+    public AuthenticationResponseDTO authenticate(
             @RequestBody @Valid AuthenticationRequestDTO authenticationRequest,
             HttpServletRequest httpServletRequest,
             HttpServletResponse httpServletResponse) {
@@ -48,9 +50,7 @@ public class AuthenticationController {
                 httpServletResponse,
                 authService.authenticate(authenticationRequest, httpServletRequest.getRemoteAddr()));
 
-        AuthenticationResponseDTO safeResponse =
-                AuthenticationResponseDTO.builder().message("Login successful").build();
-        return ResponseEntity.ok(safeResponse);
+        return AuthenticationResponseDTO.builder().message("Login successful").build();
     }
 
     /**
@@ -63,6 +63,11 @@ public class AuthenticationController {
      * with {@code Retry-After} when the address sent too many requests (SEC-06); the cookies are kept.
      */
     @Operation(summary = "Renew the session with the refresh cookie")
+    // Built by hand below (204, or a 401 problem), so springdoc can't see it: documented here.
+    @ApiResponse(
+            responseCode = "204",
+            description = "Session renewed, or renewed by a concurrent request",
+            content = @Content)
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(HttpServletRequest request, HttpServletResponse response) {
         RefreshResult result =
@@ -89,10 +94,9 @@ public class AuthenticationController {
      * {@code SESSION_REVOCATION_UNAVAILABLE}: the error response keeps the headers already set).
      */
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
         clearSessionCookies(response);
         authService.logout(authCookieService.extractRefreshToken(request));
-        return ResponseEntity.ok().build();
     }
 
     /** Access cookie first: tests and clients reading a single Set-Cookie header get the JWT one. */

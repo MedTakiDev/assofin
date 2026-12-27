@@ -5,6 +5,8 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "generate:api": "node scripts/generate-api.mjs",
+    "check:api": "node scripts/generate-api.mjs --check",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:ci": "ng test --watch=false --coverage",
@@ -36,19 +38,24 @@
     "@angular/compiler-cli": "^22.2.3",
     "@eslint/js": "^10.0.1",
     "@ngx-env/builder": "^22.0.0",
+    "@redocly/openapi-core": "1.34.25",
     "@vitest/coverage-v8": "^4.1.12",
     "angular-eslint": "22.9.0",
     "eslint": "^10.17.0",
     "husky": "^9.1.7",
     "jsdom": "^28.0.0",
     "lint-staged": "^17.7.1",
+    "openapi-typescript": "7.13.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "typescript-eslint": "8.73.0",
     "vitest": "^4.0.8"
   },
   "overrides": {
-    "vite": "8.3.7"
+    "vite": "8.3.7",
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   },
   "lint-staged": {
     "*.{ts,html}": [

@@ -14,6 +14,9 @@
     <name>assofin</name>
     <description>Association financial management API</description>
     <properties>
+        <!-- FE-05: the committed API contract. OpenApiContractTest reads it (surefire below); the front end
+             generates its types from the same file (assofin-frontend/api-contract.config.cjs). -->
+        <openapi.contract>${project.basedir}/../docs/api/openapi.json</openapi.contract>
         <java.version>21</java.version>
         <!-- Security override: Boot 4.1.2 ships Jackson 3.1.7 / 2.21.7, the fix for CVE-2026-110879 is in
              3.1.8 / 2.21.8. Remove both lines once the Boot parent manages these versions or newer. -->
@@ -167,6 +170,16 @@
 
     <build>
         <plugins>
+            <!-- Passes the contract path to OpenApiContractTest (FE-05). Version from the Spring Boot parent. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <openapi.contract>${openapi.contract}</openapi.contract>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

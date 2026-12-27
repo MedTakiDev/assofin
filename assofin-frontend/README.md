@@ -30,28 +30,32 @@ The values are checked when the app loads: a wrong one (`localhost:8080` without
 
 ## Scripts
 
-| Command                                   | What it does                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------- |
-| `npm start`                               | Development server with reload                                        |
-| `npm run build`                           | Production build into `dist/`, with strict type and template checking |
-| `npm test`                                | Unit tests (Vitest) in watch mode                                     |
-| `npm run test:ci`                         | Unit tests once, with a coverage report in `coverage/`                |
-| `npm run lint`                            | ESLint: Angular rules, template accessibility, no `console`, no `any` |
-| `npm run format` / `npm run format:check` | Prettier: rewrite the files / only check them                         |
+| Command                                   | What it does                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------------- |
+| `npm start`                               | Development server with reload                                          |
+| `npm run build`                           | Production build into `dist/`, with strict type and template checking   |
+| `npm test`                                | Unit tests (Vitest) in watch mode                                       |
+| `npm run test:ci`                         | Unit tests once, with a coverage report in `coverage/`                  |
+| `npm run lint`                            | ESLint: Angular rules, template accessibility, no `console`, no `any`   |
+| `npm run format` / `npm run format:check` | Prettier: rewrite the files / only check them                           |
+| `npm run generate:api`                    | Validate the API contract and regenerate the TypeScript types from it   |
+| `npm run check:api`                       | Validate the contract; fail if the committed types are out of date (CI) |
 
-**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, lint, the formatting check, `test:ci` and the build, plus a scan of `package-lock.json` for known vulnerabilities. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
+**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, `check:api`, lint, the formatting check, `test:ci` and the build, plus a scan of `package-lock.json` for known vulnerabilities. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
 
-**Before each commit,** a git hook (husky and lint-staged) runs ESLint and Prettier on the staged front-end files and fixes what it can. `npm ci` and `npm install` install it, through the `prepare` script. To skip it once: `git commit --no-verify`.
+**Before each commit,** a git hook (husky and lint-staged) runs ESLint and Prettier on the staged front-end files and fixes what it can. `npm ci` and `npm install` install it, through the `prepare` script. To skip it once: `git commit --no-verify`. **From an IDE** (IntelliJ, VS Code started from the desktop): those don't read `~/.bashrc`, so the hook loads nvm's default Node itself. With another Node manager, make Node visible to the IDE (e.g. load it in `~/.profile` and log in again, or start the IDE from a terminal).
 
 ## Structure
 
 ```text
 src/app/
 ├─ core/            Used by the whole app
+│  ├─ api/          The API's types, generated from the contract (generated/: never edit it)
 │  ├─ auth/         The session: AuthService (current user, permissions), AuthRepository (HTTP), DTOs
 │  ├─ config/       APP_CONFIG, built from the environment variables
 │  ├─ guards/       authGuard (signed in), reverseAuthGuard (signed out), permissionGuard(feature)
-│  ├─ interceptors/ errorInterceptor: a toast for failed requests
+│  ├─ errors/       The error texts, keyed by code; SKIP_GLOBAL_ERROR
+│  ├─ interceptors/ credentials, error (every failure as an ApiProblem), timeout; provideApiHttpClient
 │  ├─ models/       ApiProblem: the API's error body (RFC 9457)
 │  └─ services/     ApiService (every HTTP call), NotificationService (toasts)
 ├─ features/        One folder per business area, loaded on demand (auth/ today)
@@ -76,6 +80,8 @@ Take `features/auth/` as the model.
 
 - **JavaScript never sees a sign-in token.** The API sets them in HttpOnly cookies; nothing stores one in `localStorage` or `sessionStorage`.
 - **CSRF header:** `provideApiHttpClient()` copies the `XSRF-TOKEN` cookie into an `X-XSRF-TOKEN` header on every POST, PUT, PATCH and DELETE. Angular does it only for same-origin requests, so keep `NG_APP_API_BASE_URL` empty: with another origin, those requests get 403 `CSRF_TOKEN_INVALID`. See `../docs/adr/0001-csrf-with-cookie-jwt.md`.
+- **API types are generated, never written,** from `../docs/api/openapi.json` (paths in `api-contract.config.cjs`). After a back-end change, `npm run generate:api` (see the root README, "API contract"); the compiler then shows every place the change affects.
+- **Each feature owns its API types:** a feature names the ones it uses in its own model file, e.g. `features/roles/models/role.model.ts` with `export type Role = ApiSchemas['Role'];`, and its components and services import that file. ESLint enforces it: only `*.model.ts` files (and `core/auth/dto/*.dto.ts`, the session shared by the whole app) may import `@core/api/api-types`, and only `api-types.ts` may import `generated/`.
 - **API errors:** callers always get an `ApiProblem` (status, `code`, `detail`), made in one place, `errorInterceptor`. It shows a toast only for what no screen can handle: network down, session expired, 403, timeout, 429 and 5xx. 400, 404, 409 and 422 are the caller's to show; `fieldErrors(problem)` maps a validation error onto form fields. A caller that handles everything itself (login) sets `SKIP_GLOBAL_ERROR` in the request's context. The texts the user sees are in `core/errors/error-messages.ts`, keyed by `code`; never show the API's `title`.
 - **No `console.*`:** ESLint fails on it. The last two calls (`main.ts`, `login-page.ts`) are marked and get replaced by a logger in stage B6.
 - **No `any`; strict TypeScript and templates:** the build fails otherwise.

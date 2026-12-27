@@ -3,8 +3,23 @@ const eslint = require('@eslint/js');
 const { defineConfig } = require('eslint/config');
 const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
+const apiContract = require('./api-contract.config.cjs');
+
+// FE-05: the generated API types stay behind each feature's model files. Patterns cover the alias
+// and relative paths.
+const generatedTypes = {
+  group: ['@core/api/generated', '@core/api/generated/*', '**/api/generated', '**/api/generated/*'],
+  message: 'Import the API types through @core/api/api-types, in a *.model.ts file.',
+};
+const apiTypes = {
+  group: ['@core/api/api-types', '**/api/api-types'],
+  message:
+    "Only a feature's *.model.ts (or core/auth *.dto.ts) imports the API types; import that model file instead.",
+};
 
 module.exports = defineConfig([
+  // Generated from the API contract (npm run generate:api, FE-05): not written by hand, not linted.
+  { ignores: [`${apiContract.generatedDir}/**`] },
   {
     files: ['**/*.ts'],
     extends: [
@@ -35,6 +50,19 @@ module.exports = defineConfig([
         },
       ],
     },
+  },
+  // FE-05: who may import the API types (see core/api/api-types.ts).
+  {
+    files: ['src/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [generatedTypes, apiTypes] }] },
+  },
+  {
+    files: ['src/**/*.model.ts', 'src/app/core/auth/dto/*.dto.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [generatedTypes] }] },
+  },
+  {
+    files: ['src/app/core/api/api-types.ts'],
+    rules: { 'no-restricted-imports': 'off' },
   },
   {
     files: ['**/*.html'],

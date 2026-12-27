@@ -4,7 +4,6 @@ import com.association.assofin.user.dto.response.UserProfileResponseDTO;
 import com.association.assofin.user.service.UserService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,9 +22,7 @@ public class UserController {
      * filter chain answers 401 first.
      */
     @GetMapping("/me")
-    public ResponseEntity<UserProfileResponseDTO> getConnectedUserProfile(Authentication authentication) {
-        String username = authentication.getName();
-        UserProfileResponseDTO profile = userService.getProfileByUsername(username);
-        return ResponseEntity.ok(profile);
+    public UserProfileResponseDTO getConnectedUserProfile(Authentication authentication) {
+        return userService.getProfileByUsername(authentication.getName());
     }
 }

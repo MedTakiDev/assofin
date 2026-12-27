@@ -1,33 +1,15 @@
-/**
- * Every permission the back end declares, in its '<domain>:<action>' format (ARC-01).
- * Keep in sync with the back end's RolePermissions and UserPermissions enums
- * (generating this union from the API is a possible follow-up).
- */
-export type AppPermission =
-  // Role management
-  | 'role:read'
-  | 'role:create'
-  | 'role:update'
-  | 'role:delete'
-
-  // User management
-  | 'user:read' // 👈 Evaluated by the Route Guard
-  | 'user:create' // 👈 Evaluated by the Component Layer
-  | 'user:update' // 👈 Evaluated by the Component Layer
-  | 'user:delete'; // 👈 Evaluated by the Component Layer
+import { ApiSchemas } from '@core/api/api-types';
 
 /**
- * The body of GET /users/me, exactly as the back end sends it (UserProfileResponseDTO, BUG-05).
- * `firstname` and `lastname` may be null (e.g. the bootstrap admin). `permissions` is sorted.
- * The back end enforces every permission itself; the front end only uses them to show or hide actions.
+ * Every permission the back end declares, '<domain>:<action>' (ARC-01). Generated from the API
+ * (FE-05): the back end lists PermissionRegistry in the contract, so a new permission arrives here
+ * with `npm run generate:api`.
  */
-export interface AuthUserProfileDto {
-  id: number;
-  email: string;
-  firstname: string | null;
-  lastname: string | null;
-  role: {
-    name: string;
-    permissions: AppPermission[];
-  };
-}
+export type AppPermission = ApiSchemas['Permission'];
+
+/**
+ * The body of GET /users/me (`UserProfile` in the contract, BUG-05). `firstname` and `lastname` may be
+ * null or absent (e.g. the bootstrap admin). The back end enforces every permission itself; the
+ * front end only uses them to show or hide actions.
+ */
+export type AuthUserProfileDto = ApiSchemas['UserProfile'];

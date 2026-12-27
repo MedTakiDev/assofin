@@ -1,6 +1,7 @@
 package com.association.assofin.auth.dto.request;
 
 import com.association.assofin.shared.logging.LogSanitizer;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
 /**
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.NotBlank;
  * <p>{@link #toString()} hides the password and masks the email (LOG-01): a record's generated one
  * prints every field, so a single {@code log.debug("{}", request)} would leak the credential.
  */
+@Schema(name = "LoginRequest")
 public record AuthenticationRequestDTO(
         @NotBlank(message = "Email is mandatory") String email,
         @NotBlank(message = "Password is mandatory") String password) {
