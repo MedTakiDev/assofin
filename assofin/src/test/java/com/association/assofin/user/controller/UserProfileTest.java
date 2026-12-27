@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.association.assofin.TestcontainersConfiguration;
 import com.association.assofin.permission.PermissionRegistry;
+import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import com.association.assofin.shared.security.permission.PermissionDefinition;
 import com.association.assofin.user.entity.User;
 import com.association.assofin.user.repository.UserRepository;
@@ -49,8 +50,15 @@ class UserProfileTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private AuthCookieProperties cookieProperties;
+
+    /**
+     * The access cookie, picked by its name: login also sets the refresh and XSRF-TOKEN cookies, in
+     * no guaranteed order (taking the first one made this test depend on the test order).
+     */
     private Cookie login() throws Exception {
-        return mockMvc.perform(post("/auth/login")
+        Cookie access = mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "%s", "password": "test-admin-password"}
@@ -58,7 +66,11 @@ class UserProfileTest {
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
-                .getCookies()[0];
+                .getCookie(cookieProperties.name());
+        if (access == null) {
+            throw new AssertionError("login set no " + cookieProperties.name() + " cookie");
+        }
+        return access;
     }
 
     @Test

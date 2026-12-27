@@ -9,6 +9,7 @@ import com.association.assofin.shared.security.CorsProperties;
 import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import com.association.assofin.shared.security.jwt.JwtProperties;
 import java.time.Duration;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +23,9 @@ import org.springframework.test.context.ActiveProfiles;
  *
  * <p>Keep {@code properties} in sync with the README table "Production environment variables".
  * The database values are placeholders: Testcontainers provides the real connection.
+ *
+ * <p>Tagged {@code separate-jvm} (pom.xml, surefire): the prod profile switches the JVM's logs to
+ * JSON, and other tests check the readable format.
  */
 @SpringBootTest(
         properties = {
@@ -42,6 +46,7 @@ import org.springframework.test.context.ActiveProfiles;
             "ADMIN_PASSWORD=prod-test-password"
         })
 @ActiveProfiles("prod")
+@Tag("separate-jvm")
 @Import(TestcontainersConfiguration.class)
 class ProductionProfileStartupTest {
 

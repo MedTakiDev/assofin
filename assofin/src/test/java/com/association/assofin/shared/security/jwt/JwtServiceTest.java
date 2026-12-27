@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.association.assofin.shared.security.AuthenticatedUser;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.IncorrectClaimException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
@@ -136,6 +137,37 @@ class JwtServiceTest {
     @Test
     void garbageIsRefused() {
         assertThatThrownBy(() -> at(T0).extractUsername("not-a-jwt")).isInstanceOf(MalformedJwtException.class);
+    }
+
+    /**
+     * GHSA-j78m-9g88-c867 (JJWT up to 0.13.0, no fixed version yet): a compressed JWE that inflates
+     * to hundreds of megabytes once decrypted. Not reachable here: both parsers only verify
+     * signatures (verifyWith, never decryptWith or a key locator), so a JWE is refused before it is
+     * decrypted, and so before it is decompressed. The exception kept in osv-scanner.toml relies on
+     * this test.
+     */
+    @Test
+    void anEncryptedCompressedTokenIsRefusedBeforeItIsDecompressed() {
+        java.security.KeyPair attacker = Jwts.SIG.RS256.keyPair().build();
+        byte[] inflatesTo20Megabytes = new byte[20 * 1024 * 1024];
+        String jwe = Jwts.builder()
+                .content(inflatesTo20Megabytes)
+                .compressWith(Jwts.ZIP.DEF)
+                .encryptWith(attacker.getPublic(), Jwts.KEY.RSA_OAEP_256, Jwts.ENC.A256GCM)
+                .compact();
+        assertThat(jwe.length()).as("small on the wire").isLessThan(200_000);
+        // Control: a parser that can decrypt it does inflate it, so the refusal below is the point.
+        byte[] inflated = Jwts.parser()
+                .decryptWith(attacker.getPrivate())
+                .build()
+                .parseEncryptedContent(jwe)
+                .getPayload();
+        assertThat(inflated).hasSize(inflatesTo20Megabytes.length);
+
+        assertThatThrownBy(() -> at(T0).extractUsername(jwe))
+                .isInstanceOf(UnsupportedJwtException.class)
+                .hasMessageContaining("JWE");
+        assertThatThrownBy(() -> at(T0).validateRefreshToken(jwe)).isInstanceOf(JwtException.class);
     }
 
     @Test

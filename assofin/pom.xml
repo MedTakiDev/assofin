@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.1.4</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.association</groupId>
@@ -18,15 +18,9 @@
              generates its types from the same file (assofin-frontend/api-contract.config.cjs). -->
         <openapi.contract>${project.basedir}/../docs/api/openapi.json</openapi.contract>
         <java.version>21</java.version>
-        <!-- Security override: Boot 4.1.2 ships Jackson 3.1.7 / 2.21.7, the fix for CVE-2026-110879 is in
-             3.1.8 / 2.21.8. Remove both lines once the Boot parent manages these versions or newer. -->
-        <jackson-bom.version>3.1.8</jackson-bom.version>
-        <jackson-2-bom.version>2.21.8</jackson-2-bom.version>
-        <!-- Security override: CVE-2026-19880 and CVE-2026-104721 are fixed in Logback 1.6.5, Boot 4.1.2
-             ships 1.5.38. 1.6.x is a drop-in replacement. Remove once Boot manages 1.6.5 or newer. -->
+        <!-- Security override: CVE-2026-19880 and CVE-2026-104721 are fixed in Logback 1.6.5, Boot 4.1.4
+             still ships 1.5.38. 1.6.x is a drop-in replacement. Remove once Boot manages 1.6.5 or newer. -->
         <logback.version>1.6.6</logback.version>
-        <!-- Security override: CVE-2026-113602. Test scope only, not shipped. Remove once Boot manages 2.6.1. -->
-        <json-smart.version>2.6.1</json-smart.version>
         <!-- Versions Spring Boot does not manage. Everything else comes from the parent BOM. -->
         <jjwt.version>0.13.0</jjwt.version>
         <springdoc.version>3.1.1</springdoc.version>
@@ -178,7 +172,28 @@
                     <systemPropertyVariables>
                         <openapi.contract>${openapi.contract}</openapi.contract>
                     </systemPropertyVariables>
+                    <!-- Tests tagged "separate-jvm" change state that is global to the JVM, so they don't
+                         run with the others: Spring Boot keeps a profile's log format in system
+                         properties, and a test context reused from the cache doesn't set up logging
+                         again. Running the prod profile among the others switched every later test to
+                         JSON logs, and which tests came later depends on the file system (CI). -->
+                    <excludedGroups>separate-jvm</excludedGroups>
                 </configuration>
+                <executions>
+                    <!-- The "separate-jvm" tests, each execution in its own JVM, after the others. The
+                         JaCoCo agent (argLine) is in this JVM too, and adds to the same coverage file. -->
+                    <execution>
+                        <id>separate-jvm-tests</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <groups>separate-jvm</groups>
+                            <excludedGroups combine.self="override" />
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
