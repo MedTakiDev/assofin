@@ -152,7 +152,7 @@ Take `role/` as the model:
 ## Logs
 
 - **Format:** readable text locally; one JSON object per line in production (`prod` profile, Elastic Common Schema), for a log aggregator.
-- **Request id:** every response has an `X-Request-Id` header (a valid one sent by the client is kept). Every log line of the request carries it, plus the user's id once signed in, and every error body has it as `requestId`. To investigate an error a user reports, search the logs for that id.
+- **Request id:** every response has an `X-Request-Id` header (a valid one sent by the client is kept; the front end sends one with every call, and its console lines quote it). Every log line of the request carries it, plus the user's id once signed in, and every error body has it as `requestId`. To investigate an error a user reports, search the logs for that id.
 - **Audit trail:** security events go to the logger named `AUDIT` (login success, failure and throttling, logout, access denied, stolen refresh token, user and role changes). Its fields are under `audit.` in the JSON. Emails are masked (`j***@domain.com`); passwords, tokens and request bodies are never logged. Route this logger to a store kept longer if your rules require it.
 - **Guardrails:** the build fails on a print to the standard streams or a `printStackTrace` call, even commented out (Checkstyle), and ArchitectureTest checks the same in the compiled code.
 

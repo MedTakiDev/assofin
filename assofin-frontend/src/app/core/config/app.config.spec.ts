@@ -2,7 +2,12 @@ import { API_PATH, AppConfig, buildAppConfig, isApiRequest } from './app.config'
 
 describe('buildAppConfig (FE-06)', () => {
   it('uses the same origin and 30 seconds when nothing is set', () => {
-    expect(buildAppConfig({})).toEqual({ apiUrl: API_PATH, timeout: 30_000, primeNgKey: '' });
+    expect(buildAppConfig({}, true)).toEqual({
+      apiUrl: API_PATH,
+      timeout: 30_000,
+      primeNgKey: '',
+      logLevel: 'debug',
+    });
     expect(buildAppConfig({ apiBaseUrl: '  ', apiTimeout: '' }).apiUrl).toBe('/api/v1');
   });
 
@@ -31,15 +36,21 @@ describe('buildAppConfig (FE-06)', () => {
       expect(() => buildAppConfig({ apiTimeout: value }), value).toThrow(/NG_APP_API_TIMEOUT/);
     }
   });
+
+  it('logs everything in development and warn and error in production, unless set (LOG-01)', () => {
+    expect(buildAppConfig({}, true).logLevel).toBe('debug');
+    expect(buildAppConfig({ logLevel: ' ' }, false).logLevel).toBe('warn');
+    expect(buildAppConfig({ logLevel: 'ERROR' }, true).logLevel).toBe('error');
+    expect(buildAppConfig({ logLevel: 'off' }, false).logLevel).toBe('off');
+    for (const value of ['verbose', 'warning', '3']) {
+      expect(() => buildAppConfig({ logLevel: value }), value).toThrow(/NG_APP_LOG_LEVEL/);
+    }
+  });
 });
 
 describe('isApiRequest', () => {
-  const sameOrigin: AppConfig = { apiUrl: '/api/v1', timeout: 1, primeNgKey: '' };
-  const otherOrigin: AppConfig = {
-    apiUrl: 'https://api.example.org/api/v1',
-    timeout: 1,
-    primeNgKey: '',
-  };
+  const sameOrigin: AppConfig = { apiUrl: '/api/v1', timeout: 1, primeNgKey: '', logLevel: 'off' };
+  const otherOrigin: AppConfig = { ...sameOrigin, apiUrl: 'https://api.example.org/api/v1' };
 
   it('matches the API and nothing that merely starts like it', () => {
     expect(isApiRequest('/api/v1/users/me', sameOrigin)).toBe(true);

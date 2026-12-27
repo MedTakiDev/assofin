@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
@@ -7,6 +7,8 @@ import { supportReference, userMessage } from '@core/errors/error-messages';
 import { injectTranslate, Translate } from '@core/i18n/translate';
 import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
 import { ApiProblem, problemFrom } from '@core/models/api-problem';
+import { LoggerService } from '@core/logging/logger.service';
+import { REQUEST_ID_HEADER } from '@core/logging/request-id';
 import { messageSeverity, NotificationService } from '@core/services/notification.service';
 
 /**
@@ -19,6 +21,8 @@ import { messageSeverity, NotificationService } from '@core/services/notificatio
  * 3. A request with SKIP_GLOBAL_ERROR gets neither: its caller handles everything.
  * 4. 400, 404, 409 and 422 are left to the caller: a form shows them next to its fields
  *    (fieldErrors), a page next to what failed. A toast as well would announce them twice.
+ * 5. Every failure is logged once (LOG-01), SKIP_GLOBAL_ERROR or not: method, path without the
+ *    query, status, code and request id. Never a body: it may hold what the user typed.
  *
  * Requests that are not for the API (images, translations) pass through untouched.
  */
@@ -31,6 +35,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const notificationService = inject(NotificationService);
   const t = injectTranslate();
+  const logger = inject(LoggerService);
 
   return next(req).pipe(
     catchError((error: unknown) => {
@@ -38,6 +43,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
       const problem = problemFrom(error);
+      logFailure(logger, req, error, problem);
       if (!req.context.get(SKIP_GLOBAL_ERROR)) {
         reportGlobally(problem, authService, notificationService, t);
       }
@@ -46,6 +52,30 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
     }),
   );
 };
+
+/**
+ * 5xx and no answer: error. 401: info, it's how a session ends (and every first visit while signed
+ * out gets one). Other 4xx, timeout included: warn.
+ */
+function logFailure(
+  logger: LoggerService,
+  req: HttpRequest<unknown>,
+  error: HttpErrorResponse,
+  problem: ApiProblem,
+): void {
+  const { status, code } = problem;
+  const level = status === 0 || status >= 500 ? 'error' : status === 401 ? 'info' : 'warn';
+  const requestId =
+    problem.requestId ??
+    error.headers?.get(REQUEST_ID_HEADER) ??
+    req.headers.get(REQUEST_ID_HEADER) ??
+    undefined;
+  logger[level]('API call failed', {
+    context: 'http',
+    requestId,
+    data: { method: req.method, path: req.url.split(/[?#]/)[0], status, code },
+  });
+}
 
 function reportGlobally(
   problem: ApiProblem,

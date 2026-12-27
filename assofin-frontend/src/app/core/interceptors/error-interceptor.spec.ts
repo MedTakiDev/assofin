@@ -6,6 +6,8 @@ import { AuthService } from '@auth/services/auth.service';
 import { APP_CONFIG } from '@core/config/app.config';
 import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
 import { ApiProblem, NETWORK_ERROR, UNKNOWN_ERROR } from '@core/models/api-problem';
+import { LogEntry } from '@core/logging/log-entry';
+import { LOG_SINKS } from '@core/logging/log-sink';
 import { NotificationService } from '@core/services/notification.service';
 import { provideApiHttpClient } from './api-interceptors';
 import { provideTestI18n } from '../../../testing/i18n';
@@ -15,6 +17,7 @@ describe('errorInterceptor (FE-03)', () => {
   const show = vi.fn();
   const clearSession = vi.fn();
   let signedIn = false;
+  let logged: LogEntry[];
   let client: HttpClient;
   let http: HttpTestingController;
 
@@ -47,6 +50,7 @@ describe('errorInterceptor (FE-03)', () => {
     show.mockClear();
     clearSession.mockClear();
     signedIn = false;
+    logged = [];
     TestBed.configureTestingModule({
       providers: [
         provideApiHttpClient(),
@@ -54,6 +58,7 @@ describe('errorInterceptor (FE-03)', () => {
         { provide: APP_CONFIG, useValue: { apiUrl: '/api/v1', timeout: 5000, primeNgKey: '' } },
         { provide: NotificationService, useValue: { show } },
         provideTestI18n(),
+        { provide: LOG_SINKS, useValue: { write: (e: LogEntry) => logged.push(e) }, multi: true },
         {
           provide: AuthService,
           useValue: {
@@ -184,5 +189,72 @@ describe('errorInterceptor (FE-03)', () => {
     http.expectOne('/img/missing.png').flush('', { status: 404, statusText: 'Not Found' });
     expect(await result).toBeInstanceOf(HttpErrorResponse);
     expect(show).not.toHaveBeenCalled();
+  });
+  describe('one log line per failure (LOG-01)', () => {
+    it('a 5xx: error, with method, path, status, code and request id; never the body', async () => {
+      await failWith(500, problem(500, 'SERVER_ERROR', { detail: 'secret stack detail' }));
+      expect(logged).toEqual([
+        expect.objectContaining({
+          level: 'error',
+          context: 'http',
+          message: 'API call failed',
+          requestId: 'req-123',
+          data: { method: 'GET', path: '/api/v1/roles', status: 500, code: 'SERVER_ERROR' },
+        }),
+      ]);
+      expect(JSON.stringify(logged)).not.toContain('secret stack detail');
+    });
+
+    it('the path without its query: it may hold what the user searched for', async () => {
+      const result = firstValueFrom(client.get('/api/v1/users?email=amina@example.org'));
+      http
+        .expectOne('/api/v1/users?email=amina@example.org')
+        .flush(problem(400, 'VALIDATION_FAILED'), { status: 400, statusText: 'Bad Request' });
+      await result.catch(() => undefined);
+      expect(logged[0]?.data).toMatchObject({ path: '/api/v1/users' });
+      expect(JSON.stringify(logged)).not.toContain('amina');
+    });
+
+    it.each([
+      [0, 'error'],
+      [503, 'error'],
+      [404, 'warn'],
+      [408, 'warn'],
+      [429, 'warn'],
+      [401, 'info'],
+    ])('status %i: %s', async (status, level) => {
+      if (status === 0) {
+        const result = firstValueFrom(client.get('/api/v1/roles')).catch(() => undefined);
+        http.expectOne('/api/v1/roles').error(new ProgressEvent('error'));
+        await result;
+      } else {
+        await failWith(status, problem(status, 'SOME_CODE'));
+      }
+      expect(logged.map((e) => e.level)).toEqual([level]);
+    });
+
+    it('the request id: from the body, else the response header, else the one sent', async () => {
+      await failWith(502, '<html>Bad Gateway</html>', undefined, {
+        'X-Request-Id': 'from-header-1',
+      });
+      expect(logged[0]?.requestId).toBe('from-header-1');
+
+      const result = firstValueFrom(client.get('/api/v1/roles')).catch(() => undefined);
+      const sent = http.expectOne('/api/v1/roles');
+      sent.flush('<html>Bad Gateway</html>', { status: 502, statusText: 'Bad Gateway' });
+      await result;
+      expect(logged[1]?.requestId).toBe(sent.request.headers.get('X-Request-Id'));
+      expect(logged[1]?.requestId).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+    });
+
+    it('logged even with SKIP_GLOBAL_ERROR: the caller shows it, the log still has it', async () => {
+      await failWith(
+        500,
+        problem(500, 'SERVER_ERROR'),
+        new HttpContext().set(SKIP_GLOBAL_ERROR, true),
+      );
+      expect(show).not.toHaveBeenCalled();
+      expect(logged).toHaveLength(1);
+    });
   });
 });

@@ -7,7 +7,12 @@ import { APP_CONFIG, AppConfig } from '@core/config/app.config';
 import { provideTestI18n } from './i18n';
 
 /** A configuration for tests: same origin, short timeout. No .env is read. */
-export const TEST_APP_CONFIG: AppConfig = { apiUrl: '/api/v1', timeout: 1000, primeNgKey: '' };
+export const TEST_APP_CONFIG: AppConfig = {
+  apiUrl: '/api/v1',
+  timeout: 1000,
+  primeNgKey: '',
+  logLevel: 'debug',
+};
 
 /**
  * What most specs need to create the app's services and components without a server: HTTP backed

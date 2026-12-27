@@ -12,8 +12,8 @@ import org.springframework.validation.annotation.Validated;
  * (env {@code CORS_ALLOWED_ORIGINS}, comma-separated).
  *
  * <p>Least privilege: only the headers the API really uses. The JWT travels in an HttpOnly cookie,
- * so no {@code Authorization} header is allowed or exposed. The only exposed header is
- * {@code X-Request-Id} (LOG-01), so the front end can quote it.
+ * so no {@code Authorization} header is allowed or exposed. {@code X-Request-Id} (LOG-01) goes both
+ * ways: the front end sends one with every call, and reads it back to quote it.
  */
 @Validated
 @ConfigurationProperties(prefix = "application.cors")
@@ -25,7 +25,8 @@ public record CorsProperties(
         List<String> allowedMethods,
 
         // X-XSRF-TOKEN: the CSRF header (SEC-07), sent with every state-changing request.
-        @DefaultValue({"Content-Type", "Accept", "X-Requested-With", "X-XSRF-TOKEN"})
+        // X-Request-Id: the front end's correlation id, on every call (LOG-01).
+        @DefaultValue({"Content-Type", "Accept", "X-Requested-With", "X-XSRF-TOKEN", "X-Request-Id"})
         List<String> allowedHeaders,
 
         @DefaultValue("X-Request-Id") List<String> exposedHeaders,

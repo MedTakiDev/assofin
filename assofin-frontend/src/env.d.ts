@@ -6,6 +6,7 @@ declare interface Env {
   readonly NG_APP_API_BASE_URL: string;
   readonly NG_APP_API_TIMEOUT: string;
   readonly NG_APP_PRIMEUI_LICENSE_KEY: string;
+  readonly NG_APP_LOG_LEVEL: string;
 }
 
 // Choose how to access the environment variables.

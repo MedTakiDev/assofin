@@ -1,4 +1,5 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, isDevMode } from '@angular/core';
+import { isLogThreshold, LOG_THRESHOLDS, LogThreshold } from '@core/logging/log-level';
 
 export interface AppConfig {
   /** Where every API call goes: the origin (or nothing, for the same origin) plus API_PATH. */
@@ -7,6 +8,8 @@ export interface AppConfig {
   timeout: number;
   /** PrimeNG licence key. Public: it is in the JavaScript sent to the browser. */
   primeNgKey: string;
+  /** The least severe level logged, or 'off' (LOG-01). */
+  logLevel: LogThreshold;
 }
 
 /**
@@ -22,6 +25,7 @@ export interface AppEnvironment {
   apiBaseUrl?: string;
   apiTimeout?: string;
   primeNgKey?: string;
+  logLevel?: string;
 }
 
 /**
@@ -32,13 +36,28 @@ export interface AppEnvironment {
  *   or the reverse proxy in production). Otherwise an origin such as `https://api.example.org`,
  *   without a path: the app adds API_PATH.
  * - `NG_APP_API_TIMEOUT` empty: 30 seconds. Otherwise a whole number of milliseconds.
+ * - `NG_APP_LOG_LEVEL` empty: `debug` in development, `warn` in a production build. Otherwise
+ *   `debug`, `info`, `warn`, `error` or `off`.
  */
-export function buildAppConfig(env: AppEnvironment): AppConfig {
+export function buildAppConfig(env: AppEnvironment, devMode: boolean = isDevMode()): AppConfig {
   return {
     apiUrl: apiOrigin(env.apiBaseUrl?.trim() ?? '') + API_PATH,
     timeout: timeoutMs(env.apiTimeout?.trim() ?? ''),
     primeNgKey: env.primeNgKey?.trim() ?? '',
+    logLevel: logThreshold(env.logLevel?.trim().toLowerCase() ?? '', devMode),
   };
+}
+
+function logThreshold(value: string, devMode: boolean): LogThreshold {
+  if (value === '') {
+    return devMode ? 'debug' : 'warn';
+  }
+  if (!isLogThreshold(value)) {
+    throw new Error(
+      `NG_APP_LOG_LEVEL must be one of ${LOG_THRESHOLDS.join(', ')}. Got "${value}".`,
+    );
+  }
+  return value;
 }
 
 function apiOrigin(value: string): string {

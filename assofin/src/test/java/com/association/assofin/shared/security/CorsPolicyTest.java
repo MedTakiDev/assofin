@@ -36,14 +36,17 @@ class CorsPolicyTest {
 
     @Test
     void preflightForTheHeadersTheFrontEndSendsIsAllowed() throws Exception {
-        // X-XSRF-TOKEN: the CSRF header on every state-changing request (SEC-07).
-        mockMvc.perform(preflight("Content-Type, X-XSRF-TOKEN"))
+        // X-XSRF-TOKEN: the CSRF header on every state-changing request (SEC-07). X-Request-Id: the
+        // front end's correlation id on every call (LOG-01); without it every cross-origin call fails.
+        mockMvc.perform(preflight("Content-Type, X-XSRF-TOKEN, X-Request-Id"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONT_END))
                 .andExpect(header().string(
                                 HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsStringIgnoringCase("Content-Type")))
                 .andExpect(header().string(
                                 HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsStringIgnoringCase("X-XSRF-TOKEN")))
+                .andExpect(header().string(
+                                HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsStringIgnoringCase("X-Request-Id")))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
     }
 
