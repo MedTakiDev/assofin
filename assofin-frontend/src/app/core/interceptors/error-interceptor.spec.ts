@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, throwError } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
 import { APP_CONFIG } from '@core/config/app.config';
 import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
@@ -52,7 +52,16 @@ describe('errorInterceptor (FE-03)', () => {
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: { apiUrl: '/api/v1', timeout: 5000, primeNgKey: '' } },
         { provide: NotificationService, useValue: { show } },
-        { provide: AuthService, useValue: { clearSession, isAuthenticated: () => signedIn } },
+        {
+          provide: AuthService,
+          useValue: {
+            clearSession,
+            isAuthenticated: () => signedIn,
+            // AUTH-01 tries a refresh on every 401; here it always answers "session over", so
+            // these tests see the error interceptor's own handling.
+            refreshSession: () => throwError(() => ({ status: 401, code: 'SESSION_EXPIRED' })),
+          },
+        },
       ],
     });
     client = TestBed.inject(HttpClient);

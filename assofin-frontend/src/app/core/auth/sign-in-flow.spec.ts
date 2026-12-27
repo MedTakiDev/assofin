@@ -47,6 +47,11 @@ describe('Sign-in flow (FE-01)', () => {
       status: 401,
       statusText: 'Unauthorized',
     });
+    // AUTH-01 tries the refresh cookie first; there is none either.
+    http.expectOne('/api/v1/auth/refresh').flush(problemBody(401, 'SESSION_EXPIRED'), {
+      status: 401,
+      statusText: 'Unauthorized',
+    });
     await firstVisit;
     expect(router.url).toBe('/auth');
 

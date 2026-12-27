@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { catchError, finalize, Observable, of, shareReplay, switchMap, tap } from 'rxjs';
+import { catchError, finalize, map, Observable, of, shareReplay, switchMap, tap } from 'rxjs';
 import { isApiProblem } from '@core/models/api-problem';
 import { AuthRepository } from '../repositories/auth.repository';
 import { AppPermission, AuthUserProfileDto } from '../dto/auth-user-profile.dto';
@@ -25,6 +25,9 @@ export class AuthService {
 
   /** The GET /users/me in flight, shared by every caller until it answers. */
   private pendingSession: Observable<AuthUserProfileDto | null> | null = null;
+
+  /** The POST /auth/refresh in flight, shared by every request that failed with 401 meanwhile. */
+  private pendingRefresh: Observable<void> | null = null;
 
   /** True if the signed-in user has the permission. The back end checks it again on every call. */
   hasPermission(requiredPermission: AppPermission): boolean {
@@ -91,6 +94,23 @@ export class AuthService {
    */
   logout(): Observable<void> {
     return this.authRepository.logout().pipe(finalize(() => this.clearSession()));
+  }
+
+  /**
+   * Renews the session with the refresh cookie (AUTH-01), for sessionRefreshInterceptor.
+   *
+   * One refresh at a time: every request that fails with 401 while one is in flight waits for that
+   * same one. Two in parallel would both present the same refresh token, and the back end only
+   * renews it once (the other gets 204 without cookies, AUTH-02). Errors come out as an
+   * ApiProblem; the caller decides what they mean.
+   */
+  refreshSession(): Observable<void> {
+    this.pendingRefresh ??= this.authRepository.refresh().pipe(
+      map(() => undefined),
+      finalize(() => (this.pendingRefresh = null)),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    return this.pendingRefresh;
   }
 
   /**

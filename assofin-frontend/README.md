@@ -55,7 +55,7 @@ src/app/
 │  ├─ config/       APP_CONFIG, built from the environment variables
 │  ├─ guards/       authGuard (signed in), reverseAuthGuard (signed out), permissionGuard(feature)
 │  ├─ errors/       The error texts, keyed by code; SKIP_GLOBAL_ERROR
-│  ├─ interceptors/ credentials, error (every failure as an ApiProblem), timeout; provideApiHttpClient
+│  ├─ interceptors/ credentials, error (every failure as an ApiProblem), session refresh, timeout; provideApiHttpClient
 │  ├─ models/       ApiProblem: the API's error body (RFC 9457)
 │  └─ services/     ApiService (every HTTP call), NotificationService (toasts)
 ├─ features/        One folder per business area, loaded on demand (auth/ today)
@@ -70,7 +70,7 @@ Take `features/auth/` as the model.
 
 1. **Folder** `src/app/features/<feature>/`: `<feature>.routes.ts` exporting its routes, `pages/` for routed components, `components/` for the rest. A feature may use `core/`; features don't import each other.
 2. **Route:** add it to the `children` of the protected route in `app.routes.ts`, lazily loaded, with `canMatch: [permissionGuard('<feature>')]`. Without the `<feature>:read` permission, the feature's code isn't even downloaded. The permissions come from the back end (root `README.md`, "Add a feature").
-3. **HTTP:** call the API through `ApiService` (`get`, `post`, `put`, `patch`, `delete`, with a path such as `'roles/1'`), never `HttpClient` directly. The interceptors add the cookies and the timeout. Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
+3. **HTTP:** call the API through `ApiService` (`get`, `post`, `put`, `patch`, `delete`, with a path such as `'roles/1'`), never `HttpClient` directly. The interceptors add the cookies and the timeout, and renew an expired session then retry once (AUTH-01). Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
 4. **Errors:** the interceptor already shows a toast for most failures. Show a message on the page only where the user can act on it.
 5. **Components:** standalone, `inject()` for dependencies, signals for state. List in `imports` exactly what the template uses: a missing import can fail silently (FE-09).
 6. **Accessibility:** every input has a `<label for>`; a message that appears goes in an `aria-live` region; a decorative image gets `alt=""`. `npm run lint` checks the template rules.

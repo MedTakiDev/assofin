@@ -11,6 +11,7 @@ import { AuthService } from './auth.service';
 const ME = '/api/v1/users/me';
 const LOGIN = '/api/v1/auth/login';
 const LOGOUT = '/api/v1/auth/logout';
+const REFRESH = '/api/v1/auth/refresh';
 
 /** FE-01: the session state machine, through the app's real HTTP setup. */
 describe('AuthService (FE-01)', () => {
@@ -73,6 +74,11 @@ describe('AuthService (FE-01)', () => {
     it('401: nobody is signed in, remembered, never an error', async () => {
       const result = firstValueFrom(auth.checkSession());
       http.expectOne(ME).flush(problemBody(401, 'AUTHENTICATION_REQUIRED'), {
+        status: 401,
+        statusText: 'Unauthorized',
+      });
+      // AUTH-01 tries the refresh cookie first; there is none either.
+      http.expectOne(REFRESH).flush(problemBody(401, 'SESSION_EXPIRED'), {
         status: 401,
         statusText: 'Unauthorized',
       });

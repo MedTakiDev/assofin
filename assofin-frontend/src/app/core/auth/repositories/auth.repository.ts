@@ -1,27 +1,21 @@
+import { HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { LoginRequestDto } from '../dto/login-request.dto';
-import { AuthUserProfileDto } from '../dto/auth-user-profile.dto';
-import { HttpContext } from '@angular/common/http';
+import { AuthResponseDto } from '@auth/dto/auth-response.dto';
 import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
 import { ApiService } from '@core/services/api.service';
-import { AuthResponseDto } from '@auth/dto/auth-response.dto';
+import { AUTH_ENDPOINTS } from '../auth-endpoints';
+import { AuthUserProfileDto } from '../dto/auth-user-profile.dto';
+import { LoginRequestDto } from '../dto/login-request.dto';
 
-export interface TempTokenResponse {
-  token: string;
-}
-
+/** The session calls. State lives in AuthService; this class only talks to the API. */
 @Injectable({ providedIn: 'root' })
 export class AuthRepository {
-  //--------------------------- the above implementation is used to avoid eager api call by httpresource each time the service initialised
   private readonly api = inject(ApiService);
 
-  /**
-   * Retrieves current active user session profile.
-   */
+  /** The signed-in user's profile; 401 when nobody is signed in. */
   getSession(): Observable<AuthUserProfileDto> {
-    // Relative path clean of version prefixing
-    return this.api.get<AuthUserProfileDto>('users/me');
+    return this.api.get<AuthUserProfileDto>(AUTH_ENDPOINTS.session);
   }
 
   /**
@@ -29,15 +23,27 @@ export class AuthRepository {
    * here is a wrong password, not an expired session, so no toast and no session clear.
    */
   login(credentials: LoginRequestDto): Observable<AuthResponseDto> {
-    return this.api.post<AuthResponseDto>('auth/login', credentials, {
+    return this.api.post<AuthResponseDto>(AUTH_ENDPOINTS.login, credentials, {
       context: new HttpContext().set(SKIP_GLOBAL_ERROR, true),
     });
   }
 
   /**
-   * Terminates active session on the backend.
+   * Renews the session with the refresh cookie (AUTH-01): 204 and new cookies, which JavaScript
+   * never sees. sessionRefreshInterceptor decides what a failure means, so no global handling here.
    */
+  refresh(): Observable<void> {
+    return this.api.post<void>(
+      AUTH_ENDPOINTS.refresh,
+      {},
+      {
+        context: new HttpContext().set(SKIP_GLOBAL_ERROR, true),
+      },
+    );
+  }
+
+  /** Ends the session on the server and clears both cookies. */
   logout(): Observable<void> {
-    return this.api.post<void>('auth/logout', {});
+    return this.api.post<void>(AUTH_ENDPOINTS.logout, {});
   }
 }
