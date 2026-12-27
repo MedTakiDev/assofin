@@ -16,6 +16,7 @@ Browser ── HTTPS ──> reverse proxy ──> Angular app (assofin-frontend
 - **Sign-in:** a short access token and a rotated refresh token, both in HttpOnly cookies; never in JavaScript. See `refresh token explained.md`.
 - **CSRF:** every POST, PUT, PATCH and DELETE except login needs an `X-XSRF-TOKEN` header copied from the `XSRF-TOKEN` cookie; Angular sends it. So the app and the API must share one origin. See `docs/adr/0001-csrf-with-cookie-jwt.md`.
 - **Authorization:** permissions (`role:read`, ...) granted to roles; every endpoint is denied unless it names one.
+- **Accounts:** no self-registration. The administrator created at first start creates the other accounts with `POST /users` (`user:create`), choosing their role and first password. Nobody can give an account a permission they don't hold themselves, so `user:create` alone can't create an administrator.
 - **Errors:** one format everywhere, RFC 9457 Problem Details, with a stable `code` and the request's `requestId`.
 - **Back-end layout:** `shared/` holds what every feature uses (security, errors, logging, persistence, mail) and never depends on a feature; each feature (`auth`, `user`, `role`, `permission`) has its `controller`, `service`, `repository`, `entity`, `dto` packages. `bootstrap/` seeds the database at startup. `ArchitectureTest` enforces this.
 
@@ -41,7 +42,7 @@ From a terminal instead: `cd assofin && SPRING_PROFILES_ACTIVE=dev ./mvnw spring
 
 The API runs on `http://localhost:8080/api/v1`, and Swagger UI on `http://localhost:8080/api/v1/swagger-ui.html`.
 
-The first start creates the administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+The first start creates the administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Sign in with them; other accounts are created with `POST /users` (Swagger UI shows the body).
 
 ## Profiles
 

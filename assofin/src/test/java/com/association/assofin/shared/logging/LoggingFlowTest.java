@@ -1,6 +1,7 @@
 package com.association.assofin.shared.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -12,9 +13,8 @@ import com.association.assofin.role.dto.request.CreateRoleRequestDTO;
 import com.association.assofin.role.service.RoleService;
 import com.association.assofin.shared.security.cookie.AuthCookieProperties;
 import com.association.assofin.shared.security.refresh.RefreshTokenReuseDetectedEvent;
-import com.association.assofin.user.dto.request.CreateUserRequestDTO;
-import com.association.assofin.user.entity.User;
-import com.association.assofin.user.service.UserService;
+import com.association.assofin.user.repository.UserRepository;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.Arrays;
@@ -71,7 +71,7 @@ class LoggingFlowTest {
     private AuthCookieProperties accessCookie;
 
     @Autowired
-    private UserService userService;
+    private UserRepository userRepository;
 
     @Autowired
     private RoleService roleService;
@@ -164,11 +164,24 @@ class LoggingFlowTest {
     @Test
     void aMemberWithoutPermissionIsAuditedAsAccessDeniedAndItsLinesCarryItsId(CapturedOutput output) throws Exception {
         String email = "member-" + UUID.randomUUID() + "@test.local";
-        User member = userService.saveUser(
-                new CreateUserRequestDTO("Mia", "Member", email, "Member-Password-2026", userRoleId(), true));
+        Cookie admin = loginAsAdmin();
+        String created = mockMvc.perform(post("/users")
+                        .with(csrf())
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstname": "Mia", "lastname": "Member", "email": "%s",
+                                 "password": "Member-Password-2026", "roleId": %d, "enabled": true}""".formatted(email, userRoleId())))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long memberId = ((Number) JsonPath.read(created, "$.id")).longValue();
+        // The actor is the admin who made the request, read from the session, not from the body.
         assertThat(auditLine(output, "USER_CREATED"))
-                .contains("targetId=" + member.getId(), "role=USER")
-                .doesNotContain("Member-Password-2026");
+                .contains("actorId=" + adminId(), "targetId=" + memberId, "role=USER")
+                .doesNotContain("Member-Password-2026")
+                .doesNotContain(email);
         Cookie access = login(email, "Member-Password-2026")
                 .andExpect(status().isOk())
                 .andReturn()
@@ -178,8 +191,8 @@ class LoggingFlowTest {
         mockMvc.perform(get("/roles").cookie(access)).andExpect(status().isForbidden());
 
         assertThat(auditLine(output, "ACCESS_DENIED"))
-                .contains("actorId=" + member.getId(), "method=GET", "path=/roles")
-                .contains("[user=" + member.getId() + "]");
+                .contains("actorId=" + memberId, "method=GET", "path=/roles")
+                .contains("[user=" + memberId + "]");
         assertThat(output.getOut()).doesNotContain(email).doesNotContain("Member-Password-2026");
     }
 
@@ -220,6 +233,10 @@ class LoggingFlowTest {
         return mockMvc.perform(post("/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\": \"%s\", \"password\": \"%s\"}".formatted(email, password)));
+    }
+
+    private long adminId() {
+        return userRepository.findByEmail(ADMIN_EMAIL).orElseThrow().getId();
     }
 
     private long userRoleId() {

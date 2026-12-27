@@ -44,6 +44,14 @@ class RequestValidationTest {
     }
 
     @Test
+    void creatingAUserAcceptsAnEmailPastedWithSpacesAround() {
+        var request =
+                new CreateUserRequestDTO("Jane", "Doe", "  jane@example.org\t", "a-long-enough-password", 1L, true);
+        assertThat(request.email()).isEqualTo("jane@example.org");
+        assertThat(fieldsInError(request)).isEmpty();
+    }
+
+    @Test
     void loginOnlyRequiresBothFields() {
         assertThat(validator.validate(new AuthenticationRequestDTO("not-an-email", "short")))
                 .as("no format or length rule at login")

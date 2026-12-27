@@ -31,7 +31,7 @@ class UserServiceTest {
         when(userRepository.existsByEmail("jane@example.org")).thenReturn(true);
         var request = new CreateUserRequestDTO("Jane", "Doe", " Jane@Example.ORG", "a-long-enough-password", 1L, true);
 
-        assertThatThrownBy(() -> userService.saveUser(request))
+        assertThatThrownBy(() -> userService.createUser(request))
                 .isInstanceOf(ResourceAlreadyExistsException.class)
                 .extracting("code")
                 .isEqualTo(BusinessErrorCodes.ENTITY_ALREADY_EXISTS);

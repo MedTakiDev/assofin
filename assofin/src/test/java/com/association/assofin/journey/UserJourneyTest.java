@@ -3,6 +3,7 @@ package com.association.assofin.journey;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.association.assofin.TestcontainersConfiguration;
+import com.jayway.jsonpath.JsonPath;
 import java.io.IOException;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -14,6 +15,8 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,8 +37,8 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>Every POST carries the CSRF header the way the Angular app does (SEC-07), and one forged POST
  * without it is refused.
  *
- * <p>Not covered yet: "the administrator creates a user, who then signs in". No endpoint creates
- * users; the bootstrap administrator is the only account.
+ * <p>The second journey is step 1.6's: the administrator creates a member, who signs in with the
+ * password the administrator chose and is refused what only administrators may do.
  */
 @SpringBootTest(
         webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -136,6 +139,46 @@ class UserJourneyTest {
                         .build(),
                 BodyHandlers.ofString());
         assertThat(replay.statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void theAdministratorCreatesAMemberWhoSignsInAndIsRefusedAdministration() throws Exception {
+        String email = "member-" + UUID.randomUUID() + "@test.local";
+        String password = "Member-Password-2026";
+        get("/users/me"); // the CSRF cookie
+        assertThat(post("/auth/login", credentials(ADMIN_EMAIL, ADMIN_PASSWORD)).statusCode())
+                .isEqualTo(200);
+
+        // 1. The administrator finds the USER role and creates the account with it.
+        HttpResponse<String> roles = get("/roles?sort=id&size=100");
+        assertThat(roles.statusCode()).isEqualTo(200);
+        List<Number> userRole = JsonPath.read(roles.body(), "$.content[?(@.name == 'USER')].id");
+        String body = """
+                {"firstname": "Mia", "lastname": "Member", "email": "%s", "password": "%s",
+                 "roleId": %d, "enabled": true}""".formatted(
+                email.toUpperCase(Locale.ROOT), password, userRole.getFirst().longValue());
+        HttpResponse<String> created = post("/users", body);
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat((String) JsonPath.read(created.body(), "$.email")).isEqualTo(email); // normalized
+        assertThat(created.body()).doesNotContain(password).doesNotContain("\"password\"");
+        assertThat(post("/auth/logout", "").statusCode()).isEqualTo(200);
+
+        // 2. The member signs in, whatever the case of the email, and sees their own profile.
+        assertThat(post("/auth/login", credentials(" " + email.toUpperCase(Locale.ROOT), password))
+                        .statusCode())
+                .isEqualTo(200);
+        HttpResponse<String> me = get("/users/me");
+        assertThat(me.statusCode()).isEqualTo(200);
+        assertThat((String) JsonPath.read(me.body(), "$.role.name")).isEqualTo("USER");
+
+        // 3. USER holds no permission: no account creation (403, not the 409 the taken email would
+        // give: the permission is checked first), no roles.
+        assertThat(post("/users", body).statusCode()).isEqualTo(403);
+        assertThat(get("/roles").statusCode()).isEqualTo(403);
+    }
+
+    private static String credentials(String email, String password) {
+        return "{\"email\": \"%s\", \"password\": \"%s\"}".formatted(email, password);
     }
 
     private HttpCookie cookie(String name) {

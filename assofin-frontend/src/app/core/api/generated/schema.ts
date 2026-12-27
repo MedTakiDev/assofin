@@ -80,6 +80,23 @@ export interface paths {
     patch: operations['updateRole'];
     trace?: never;
   };
+  '/users': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create an account */
+    post: operations['createUser'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/users/me': {
     parameters: {
       query?: never;
@@ -103,6 +120,16 @@ export interface components {
     CreateRoleRequest: {
       name: string;
       permissions: components['schemas']['Permission'][];
+    };
+    CreateUserRequest: {
+      /** Format: email */
+      email: string;
+      enabled: boolean;
+      firstname: string;
+      lastname: string;
+      password: string;
+      /** Format: int64 */
+      roleId: number;
     };
     FieldViolation: {
       /** @description Absent for a rule on the whole object */
@@ -205,6 +232,17 @@ export interface components {
     UpdateRoleRequest: {
       name?: string | null;
       permissions?: components['schemas']['Permission'][] | null;
+    };
+    User: {
+      /** Format: date-time */
+      createdAt: string;
+      email: string;
+      enabled: boolean;
+      firstname?: string | null;
+      /** Format: int64 */
+      id: number;
+      lastname?: string | null;
+      role: string;
     };
     UserProfile: {
       email: string;
@@ -486,6 +524,48 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['Role'];
+        };
+      };
+      /** @description Client error. Branch on `code`. */
+      '4XX': {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetail'];
+        };
+      };
+      /** @description Server error. Quote `errorId` to support. */
+      '5XX': {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetail'];
+        };
+      };
+    };
+  };
+  createUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateUserRequest'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['User'];
         };
       };
       /** @description Client error. Branch on `code`. */
