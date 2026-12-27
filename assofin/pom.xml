@@ -27,7 +27,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <jacoco.minimum.lines>0.90</jacoco.minimum.lines>
         <jacoco.minimum.branches>0.75</jacoco.minimum.branches>
-        <spotless.version>3.11.0</spotless.version>
+        <spotless.version>3.12.0</spotless.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
         <extra-enforcer-rules.version>1.14.0</extra-enforcer-rules.version>
         <archunit.version>1.5.1</archunit.version>
