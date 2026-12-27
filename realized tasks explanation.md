@@ -45,8 +45,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [TST-01 front end](#tst-01-front-end-real-tests-a-coverage-gate-and-a-browser) | B7 | `ccbb637` | ✅ DONE |
 | [OPS-01 front end](#ops-01-front-end-the-front-ends-docker-image) | B7 | `fd0681c` | ✅ DONE |
 | [Aligning the review file](#aligning-the-review-file-with-the-commits) | — | (docs) | SEC-02 and HYG-01 closed, stale notes updated |
+| [Step 1.6](#step-16-the-administrator-creates-accounts) | C1 | `a98f89e` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. Then the front-end image (OPS-01) ✅: **stage B7, and with it stage B, is complete** (2026-12-27). Next: stage C, creating accounts (step 1.6). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. Then the front-end image (OPS-01) ✅: **stage B7, and with it stage B, is complete** (2026-12-27). Next: stage C, creating accounts (step 1.6). Step 1.6 ✅: **stage C1 is complete** (2026-12-27). Next: C2, verifying Phase 1 and opening its pull request to `main` (step 1.7). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -3387,3 +3388,57 @@ Totals: 52 done · 0 partial · 4 open · 2 obsolete · 1 deferred (before: 50 d
 
 - **Logout's status code** (200 or 204): a decision, not a defect.
 - **ERR-01's first note** (errors raised before Spring MVC get Spring Boot's body) was not rechecked.
+
+---
+
+## Step 1.6: the administrator creates accounts
+
+> Stage C1 of the plan (section 8). Done in `a98f89e` (2026-12-27): 13 files, +656 / −25 lines. First committed as `8ddb07a` under a copy of the previous docs commit's message, then reworded and force-pushed as `a98f89e`, with the same content.
+
+### The problem
+
+Phase 1 removed self-registration: an administrator creates the accounts. But the endpoint for it was never built, so the bootstrap administrator was the only account the application could ever have. The service method existed, but nothing called it.
+
+### The fix
+
+`POST /users`, for whoever holds `user:create`:
+
+| Request | Answer |
+|---|---|
+| Valid, role allowed | **201** with the account: id, email, names, role, enabled, creation time. Never the password or its hash |
+| Invalid body | **400**, every wrong field named |
+| Without `user:create` | **403** |
+| A role granting more than the caller holds | **403** |
+| Unknown role | **404** |
+| Email already used, whatever its case | **409** |
+
+Most of the groundwork was already there from earlier issues: emails stored normalized, one password policy, the 409, the audit event, the creation time filled by the database layer. This step adds the endpoint, the response DTO and the tests.
+
+#### 1. "You can't give what you don't have"
+
+The prompt only asked for `user:create`. That leaves a hole: a role with only `user:create` (an office assistant, say) could create an **ADMIN** account with a password of their choosing, then sign in with it. So the service also checks that every permission of the chosen role is one the caller holds. An administrator holds them all, so they still create other administrators, as the prompt wanted. USER has none, so anyone allowed to create accounts can create members. With the check removed, two tests fail: the escalation really went through (201).
+
+#### 2. "No Location header"
+
+A `201 Created` usually says where the new thing lives. But `GET /users/{id}` was removed earlier as unused, so the header would point to a page that answers 404. Like `POST /roles`, the endpoint returns the account in the body instead.
+
+#### 3. "A space is not a mistake"
+
+The tests found that an email pasted with a space before or after it was refused as "not well formatted", while sign-in accepts the same text. The request now trims the email before checking it, so the two agree.
+
+#### 4. "The journey is complete"
+
+The browser-like journey test now has its second half: the administrator creates a member, the member signs in (with the email typed in another case), sees their own profile, and is refused (403) both account creation and the roles list. The logging test creates its member the same way, and checks the audit line names the administrator as the one who acted, without the password or the email.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Full back-end build | **416 tests** pass (15 new), coverage 95.4 % lines / 78.9 % branches, Checkstyle, formatting |
+| Escalation check removed | 2 tests fail (201 instead of 403) |
+| API contract | Updated; one success status (201); the front end's generated types match (`check:api`) and it builds |
+
+### Not done
+
+- **No screen** to create accounts: the feature freeze holds until Phase 1 is merged. A browser test of a member signing in comes with that screen.
+- **Changing or removing accounts** (`user:update`, `user:delete`) is not part of Phase 1.
