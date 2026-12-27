@@ -42,8 +42,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-04](#fe-04-guards-that-work-and-bring-you-back) | B5 | `8266daa` | ✅ DONE |
 | [FE-07](#fe-07-three-languages-the-signed-in-shell-page-titles) | B6 | `05ccb50`, `61142d2` | ✅ DONE |
 | [LOG-01 front end](#log-01-front-end-one-logger-request-ids-no-console) | B6 | `5d44610` | ✅ DONE |
+| [TST-01 front end](#tst-01-front-end-real-tests-a-coverage-gate-and-a-browser) | B7 | `ccbb637` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) → the front-end image (OPS-01). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -3233,3 +3234,59 @@ The back end's CORS rules didn't list `X-Request-Id` among the headers a browser
 
 - **Not checked in a real browser:** the id reaching the back end's log lines. Each side is tested on its own.
 - **No remote destination yet:** errors stay in the user's browser console. The sinks make one easy to add when the project picks a service.
+
+---
+
+## TST-01 front end: real tests, a coverage gate, and a browser
+
+> Stage B7 of the plan (section 8), the first step. Done in `ccbb637` (2026-12-27): 18 files, +612 / −59 lines. With it, **TST-01 is done** (the back end was `cb61425`).
+
+### The problem
+
+The issues before this one had already brought the front end to 197 unit tests and about 96 % coverage, and every area the prompt names was tested. Three gaps were left:
+
+- Five specs were still the Angular CLI's "should create" stubs; `LoginForm`, the form every user meets first, had only 42 % of its lines run.
+- Nothing stopped coverage from falling: a new feature could arrive without a single test.
+- Nothing ran the app in a real browser against the real API. Each part was tested on its own; nobody checked that they work together.
+
+### The fix
+
+| Before | Now |
+|---|---|
+| Five "should create" stubs | Real tests: the login form's validation and what it emits, each session call's URL and method, the toast settings, the focus after a navigation |
+| Coverage could drop silently | `npm run test:ci` fails below 90 % (85 % for branches), like the back end's JaCoCo gate |
+| No browser test | Six Playwright tests in Chromium against a real back end, PostgreSQL and Redis, locally and on every push |
+
+#### 1. "The browser found what the unit tests couldn't"
+
+On the first end-to-end run, every test that signs in timed out: Playwright could not click **Sign in**, because something invisible lay on top of it. The password field's eye icon had never rendered (its PrimeNG component wasn't imported, and one name was misspelt). An empty `<svg>` takes a default size of 300 by 150 pixels, invisible, and it covered the button: a click there toggled the password's visibility instead of signing in. The icons are fixed, and a unit test now checks that every icon draws something, so this kind of bug fails without a browser too.
+
+#### 2. "What a real browser checks"
+
+The six tests follow a user: a wrong password, signing in, a direct link that comes back after signing in, a reload, signing out, Arabic. Along the way they check what only a browser shows: the session cookies are `HttpOnly` and `SameSite=Strict`, JavaScript can't read them, nothing about the session is in the browser's storage, and every API call carries a request id that the API sends back and writes on its own log lines.
+
+#### 3. "No secret, anywhere"
+
+The tests sign in as the back end's bootstrap admin, whose credentials come from environment variables only. On CI, the job generates every secret (database and Redis passwords, both JWT keys, the admin password) for that run, masks them in the log, and throws them away: nothing is stored in the repository or in GitHub. The back end starts outside the repository, so it can't read a developer's `.env` by accident.
+
+#### 4. "A minimum, not a target"
+
+The coverage minimum sits below today's figures (about 98 % and 96 %), so new code has room, but a feature without tests fails the build. It is raised when coverage grows, never lowered to let a change through.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Unit tests | 209 (197 before), coverage 98.4 % statements, 96.4 % branches |
+| Coverage gate | A 99.5 % minimum fails the run, naming the figure |
+| End-to-end, locally | 6 passed, against throwaway containers (stopped afterwards) |
+| End-to-end, on CI | 6 passed in 12 seconds, the job under 2 minutes; passwords shown as `***` in the log |
+| The login page ignoring the page to come back to | The direct-link e2e test fails |
+| The icon imports removed | The icon unit test fails |
+| Lock file and dependencies | `npm ci` with npm 10, and the vulnerability scan, both pass |
+
+### Not done
+
+- **"An admin creates a user who then signs in"** waits for an endpoint that creates users, in both the back-end and the browser journeys.
+- **The end-to-end tests cover signing in only.** Each new feature should add its own journey.
+- **Chromium only:** Firefox and WebKit would triple the run for a small app with no browser-specific code yet.
