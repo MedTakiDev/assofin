@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 53 done · 1 partial · 2 open · 2 obsolete · 1 deferred (updated 2026-12-27: step 1.7 verified on the real `prod` image and `b223d1f` (e2e cookie checks) pushed, partial until the pull request to `main` is opened and merged; step 1.6 done in `a98f89e`, `POST /users` with no escalation, so stage C1 is complete and only step 1.7 is left of Phase 1; OPS-01 front end done, so OPS-01 is fully done and stage B complete; SEC-02 and HYG-01 checked against the commits and found complete, partial → done; TST-01 front end done, so TST-01 is fully done, stage B7 started; LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 54 done · 0 partial · 2 open · 2 obsolete · 1 deferred (updated 2026-12-27: step 1.7 done, PR #6 merged into `main` as the merge commit `4283ffe`, CI green on `main`, so **Phase 1 and stage C are complete** and only stage D (OPS-03, OPS-04) is left; step 1.7 verified on the real `prod` image and `b223d1f` (e2e cookie checks) pushed, partial until the pull request to `main` is opened and merged; step 1.6 done in `a98f89e`, `POST /users` with no escalation, so stage C1 is complete and only step 1.7 is left of Phase 1; OPS-01 front end done, so OPS-01 is fully done and stage B complete; SEC-02 and HYG-01 checked against the commits and found complete, partial → done; TST-01 front end done, so TST-01 is fully done, stage B7 started; LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -36,7 +36,7 @@
 | [1.4](#phase-1-4) | ✅ DONE | Removed in `2a5921c`, `6bd7b1e`, `e2c3212`, `70fc7f8`. **But `70fc7f8` broke the frontend build, see FE-09.** |
 | [1.5](#phase-1-5) | ✅ DONE | Commits `e6c0248`, `641e42a`, `932eda5`, `6f5d1ae`, `a5c3b50`, with Testcontainers tests. |
 | [1.6](#phase-1-6) | ✅ DONE | Postponed to stage C. **Never built.** No endpoint creates users, so only the bootstrap admin can exist. **Update 2026-12-27:** built in `a98f89e` (stage C1): `POST /users` with `user:create`, 201 with a `User` DTO, 400/403/404/409; the role may only grant permissions the caller holds; no `Location` (no `GET /users/{id}`). 416 back-end tests. |
-| [1.7](#phase-1-7) | 🟡 PARTIAL | Postponed to stage C, the last step of the whole plan. **Update 2026-12-27:** every definition-of-done item checked on the real `prod` image with an empty database (see the sticker); `b223d1f` fixes the e2e cookie checks for production names. **Left:** open the pull request (description ready) and merge it with a merge commit. |
+| [1.7](#phase-1-7) | ✅ DONE | Postponed to stage C, the last step of the whole plan. **Update 2026-12-27:** every definition-of-done item checked on the real `prod` image with an empty database (see the sticker); `b223d1f` fixes the e2e cookie checks for production names. **Left:** open the pull request (description ready) and merge it with a merge commit. **Update:** done. PR #6 merged as `4283ffe` (a merge commit: every hash kept), all 14 checks green on the PR and all 11 on `main`; Dependabot started. |
 | [SEC-01](#sec-01) | ✅ DONE | Self-registration removed in Phase 1. |
 | [SEC-02](#sec-02) | ✅ DONE | Credential prints removed in `97ed947`. Back end finished by LOG-01 (`1687c1b`: no prints left, and the build forbids them). The front end's `console.*` calls remain (LOG-01 front end, stage B6). **Update 2026-12-27:** finished by LOG-01 front end (`5d44610`): `console` only in the console sink and the failed-start line of `main.ts`, and ESLint refuses any other. |
 | [SEC-03](#sec-03) | ✅ DONE | Commits `bfadae2`, `a997a15`, `03a69ad`, with `GlobalExceptionHandlerTest` (15 tests). |
@@ -517,8 +517,10 @@ Commit message: "add admin-only create user endpoint".
 <a id="phase-1-7"></a>
 ### 1.7 Verify and open the Phase 1 pull request
 
-> **🟡 PARTIAL** (2026-12-27, stage C2; open until then) · The last step of the whole plan. See [section 8](#8-current-plan-back-end-first-feature-freeze).
-> **Before (kept for the record):** ⬜ OPEN · POSTPONED to stage C.
+> **✅ DONE** (2026-12-27, stage C2; partial after the checks, open before) · The last step of the whole plan. See [section 8](#8-current-plan-back-end-first-feature-freeze).
+> **Before (kept for the record):** ⬜ OPEN · POSTPONED to stage C, then 🟡 PARTIAL (verified, the pull request still to open).
+>
+> **Merged (2026-12-27):** [PR #6](https://github.com/MedTakiDev/assofin/pull/6), 121 commits, 381 files, +39,164 / −6,224, with the prepared description (Phase 1, stages A–C, the checks below, deployment notes). Before the merge GitHub reported it mergeable and clean, and all 14 checks passed on `ad1302f` (each workflow ran for the push and for the pull request): back-end build and tests, both images, the front end's lint, tests and build, the e2e tests against the front end's image, the dependency and secret scans. **Merged as a merge commit**, `4283ffe` (parents `cb93693`, the old `main`, and `ad1302f`), so every hash quoted in this file is still in `main`'s history; `main`'s files are identical to the branch's. **CI on `main`:** all 11 checks green, including Dependabot's first three runs, which start only from `main`. The PR's title stayed the one GitHub made from the branch name, "Admin bootstrap user provisioning".
 >
 > **Verified, PR not yet opened.** Checked on `9e9ed3b` plus the e2e fix, committed as `b223d1f` (1 file, +15 / −6) and pushed. The branch is **119 commits ahead of `main`, 0 behind, and merges cleanly** (`git merge-tree`). Opening the PR is left to the owner (`gh` logged out; outward-facing). Explained in `realized tasks explanation.md`.
 >
@@ -552,7 +554,7 @@ Commit message: "add admin-only create user endpoint".
 - [x] No password or token appears in logs.
 - [x] `./mvnw verify` and `npm run build` pass; the new tests are green.
 - [x] Issue statuses updated in this file: [SEC-01](#sec-01) and [BUG-02](#bug-02) resolved; [BUG-07](#bug-07) and [ARC-03](#arc-03) obsolete.
-- [ ] *(added)* The pull request to `main` is opened, CI is green on it, and it is merged with a merge commit.
+- [x] *(added)* The pull request to `main` is opened, CI is green on it, and it is merged with a merge commit. *(PR #6, `4283ffe`)*
 
 ```
 git push -u origin admin-bootstrap-user-provisioning
@@ -3091,7 +3093,9 @@ release rolls back by itself.
 | Step | Goal | Issues |
 |---|---|---|
 | C1 | Create accounts, built on the final architecture | ~~[step 1.6](#phase-1-6)~~ ✅ (`a98f89e`). **Stage C1 complete (2026-12-27)** |
-| C2 | Merge to `main` | [step 1.7](#phase-1-7) 🟡: verified 2026-12-27 (`b223d1f`), the pull request still to open and merge |
+| C2 | Merge to `main` | ~~[step 1.7](#phase-1-7)~~ ✅: verified 2026-12-27 (`b223d1f`), the pull request still to open and merge. **Update:** PR #6 merged as `4283ffe`, CI green on `main`. **Stage C2 complete (2026-12-27)** |
+
+**Stage C complete (2026-12-27), and with it Phase 1:** accounts are created by an administrator (`a98f89e`), Phase 1 was checked on the production image, and the branch is in `main` (`4283ffe`). The plan's back end, front end and Phase 1 are done; stage D is next.
 
 ### Stage D: delivery
 
