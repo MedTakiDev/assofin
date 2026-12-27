@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 46 done · 4 partial · 6 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 47 done · 3 partial · 6 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -79,7 +79,7 @@
 | [FE-02](#fe-02) | ✅ DONE | `0e3452a`: `strict`, `noUncheckedIndexedAccess`, `strictTemplates`, `strictStandalone`, extended diagnostics as errors; no `any` left; `ApiProblem.requestId`. The code was already strict-clean; probes confirmed each flag. |
 | [FE-03](#fe-03) | ✅ DONE | `da60ed9`: `errorInterceptor` rethrows an `ApiProblem` for every failure; toasts only for 0, 401 (when signed in), 403, 408, 429, 5xx; `SKIP_GLOBAL_ERROR` (login); one inline login message; texts keyed by code. 71 front-end tests. i18n of the texts in FE-07. |
 | [FE-04](#fe-04) | ⬜ OPEN | Still open. |
-| [FE-05](#fe-05) | 🟡 PARTIAL | `register-request.dto.ts` is gone. The rest is open. |
+| [FE-05](#fe-05) | ✅ DONE | `225d4fe`, `d380204`: contract committed at `docs/api/openapi.json` and guarded by `OpenApiContractTest`; front-end types generated from it (`generate:api`/`check:api`, CI); public schema names, `@PermissionValues`, real status codes. 400 back-end tests, 75 front-end. |
 | [FE-06](#fe-06) | ✅ DONE | `7e563b3`: `joinApiUrl`, `patch()`, `API_PATH`, validated config, `API_INTERCEPTORS` (credentials → error → timeout), dev proxy (same origin). 21 new tests. |
 | [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
 | [FE-08](#fe-08) | ✅ DONE | `52c543b`: angular-eslint (a11y, `no-console`, `no-explicit-any`), Prettier scripts and a one-time format, husky + lint-staged, project README, focus after navigation, live login error. `test:ci` waits for the specs (B7). |
@@ -2296,9 +2296,27 @@ Fix and standardize Angular route guards:
 <a id="fe-05"></a>
 ### FE-05 🟠 Frontend/backend contract mismatch
 
-> **🟡 PARTIAL** · `register-request.dto.ts` is gone. The rest is open.
+> **✅ DONE** (2026-12-27) · Commits `225d4fe` (33 files, +2179 / −74) and `d380204` (the pre-commit hook fix, same subject). Explained in `realized tasks explanation.md`. **This completes stage B4.** Before: `AuthUserProfileDto` fixed by [BUG-05](#bug-05) (`14c65e1`), `AppPermission` by [ARC-01](#arc-01) (`327c94b`), the register DTO removed with signup.
 >
-> **Progress:** `AuthUserProfileDto` (step 2) matches the back end since [BUG-05](#bug-05) (`14c65e1`); `AppPermission` (step 3) since [ARC-01](#arc-01) (`327c94b`). Still open: generated types (step 1), `LoginRequestDto`/`AuthResponseDto` (step 2), the OpenAPI snapshot test (step 4).
+> | Prompt step | Result |
+> |---|---|
+> | 1. Generated types | ✅ `openapi-typescript` 7.13.0 (pinned; an npm override resolves its `typescript ^5` peer to the project's 6.0) generates `src/app/core/api/generated/schema.ts`, committed, from the **committed contract** `docs/api/openapi.json`: no running back end needed. `npm run generate:api` / `npm run check:api` run `scripts/generate-api.mjs` (plain Node, works on Windows): first a strict validation with `@redocly/openapi-core` (`struct`, `no-unresolved-refs`), then generation and Prettier. CI runs `check:api` |
+> | 2. DTOs | ✅ One-line aliases of the generated types: `LoginRequestDto = ApiSchemas['LoginRequest']` (both fields required), `AuthResponseDto = ApiSchemas['LoginResponse']` (`{ message }` only: no `token`, no `user`), `AuthUserProfileDto = ApiSchemas['UserProfile']` (`id: number`, `firstname?: string \| null`) |
+> | 3. Permissions | ✅ `AppPermission = ApiSchemas['Permission']`, generated: a `Permission` schema whose enum is `PermissionRegistry.all()` (`PermissionOpenApi`), used by every field marked **`@PermissionValues`** (`PermissionValuesModelConverter`: explicit, no field-name matching; a marker on a non-collection stops startup) |
+> | 4. Contract snapshot test | ✅ `OpenApiContractTest` (6): live `/v3/api-docs` = the committed file, normalized (keys sorted, no `servers`, `info.version` = `0.0.0` so the document stays valid); `-Dopenapi.update` rewrites it; path from the `openapi.contract` Maven property (surefire). Also: permission enum = registry, exactly one documented 2xx per operation, no `...DTO` schema name, required/nullable fields |
+>
+> **The contract made accurate first** (otherwise generation would have copied springdoc's gaps):
+> - **Required and nullable:** `RecordNullabilityModelConverter`: a record component is required unless `@Nullable` (JSpecify), which also allows `null` (OpenAPI 3.1 `type: [x, "null"]`). Before, no response field was required. The PATCH body requires nothing.
+> - **Public schema names:** `@Schema(name = ...)` on every DTO record (`UserProfile`, `RoleSummary`, `Role`, `LoginRequest`, `LoginResponse`, `CreateRoleRequest`, `UpdateRoleRequest`): a Java rename no longer changes the contract. Generic wrappers keep springdoc's name (`PageResponseRole`): a `@Schema` name on `PageResponse` dropped the type argument, so every page type would have collided (tried, reverted).
+> - **Status codes** (external review): the contract said 200 everywhere, while `POST /roles` answers 201, `DELETE /roles/{id}` 204 and refresh 204. Handlers now return plain bodies with `@ResponseStatus` (one declaration for the real and the documented status); refresh, which builds its own response, has `@ApiResponse(204, content = @Content)`. New `ArchitectureTest` rule: a handler returning `ResponseEntity` must declare `@ApiResponse`.
+>
+> **Front-end boundaries:** paths written once in `api-contract.config.cjs` (read by the script and ESLint; the back end's side is the Maven property). ESLint `no-restricted-imports`: only `core/api/api-types.ts` imports `generated/`; only `*.model.ts` (and `core/auth/dto/*.dto.ts`) import `api-types`. A feature names its API types in its own model file; components and services import that. One generated file kept on purpose: `ProblemDetail`, `Permission` and the page type are shared, and the file is an artifact like a lock file.
+>
+> **Also:** `.husky/pre-commit` loads nvm's default Node when the git client has none on `PATH` (IntelliJ started from the desktop doesn't read `~/.bashrc`: `npx: not found`), else exits with a clear message; front-end README note. Both READMEs: "API contract" (update workflow), type ownership, generate/check scripts.
+>
+> **Verified:** `./mvnw clean verify`: **400 tests**, Checkstyle, Spotless, coverage gates; snapshot = live API, two runs identical. Front end: `check:api`, lint, format check, **75 tests**, build; `actionlint` clean; OSV clean (`npm audit`: only the 3 accepted `glob`/`minimatch` findings). **Mutations,** each reverted: `firstname` non-null → contract test fails; `info.version` removed → `check:api` fails ("The field `version` must be present"); `password` optional in the contract → `test:ci` fails (TS2344); refresh without `@ApiResponse` → `ArchitectureTest` fails; create without `@ResponseStatus` → `RoleManagementTest` gets 200 instead of 201; `Role.permissions` without `@PermissionValues` → contract test fails; ESLint probes: a component importing `api-types` or `generated/`, and a model importing `generated/`, all refused. Hook run with IntelliJ's exact `PATH`: finds nvm's `npx`; without nvm: the message, exit 1.
+>
+> **Follow-ups:** `scripts/generate-api.mjs` drops openapi-typescript's "auto-generated, do not edit" header (`astToString` without `COMMENT_HEADER`); restore it. The logout 200 vs refresh 204 inconsistency stays (a behaviour change). `permission-guard.ts` still casts `${feature}:read` to `AppPermission` ([FE-04](#fe-04)).
 
 **Correction:** remove `RegisterRequestDto` from step 2. `AuthResponseDto.token` and `user` are still declared and never sent. Step 1 needs the API docs reachable in dev, which [SEC-05](#sec-05) keeps.
 
@@ -2917,7 +2935,7 @@ release rolls back by itself.
 | B1 | **It compiles** | ~~[FE-09](#fe-09)~~ ✅. **Stage B1 complete (2026-12-26)** |
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
-| B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, [FE-05](#fe-05) |
+| B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, ~~[FE-05](#fe-05)~~ ✅. **Stage B4 complete (2026-12-27)** |
 | B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
 | B6 | Application shell | [FE-07](#fe-07), [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
 | B7 | Tested | [TST-01](#tst-01) (front end), the front-end image from [OPS-01](#ops-01) |

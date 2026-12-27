@@ -36,8 +36,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [OPS-02](#ops-02-front-end-ci) | B2 | `943be88` | ✅ DONE |
 | [SEC-07](#sec-07-csrf-protection-for-the-cookie-based-sign-in) | B3 | `0ec3be7` | ✅ DONE |
 | [FE-03](#fe-03-one-error-shape-one-place-one-message) | B4 | `da60ed9` | ✅ DONE |
+| [FE-05](#fe-05-a-committed-api-contract-and-types-generated-from-it) | B4 | `225d4fe`, `d380204` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27); next is stage B5 (FE-01, AUTH-01 silent refresh, FE-04). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2852,3 +2853,84 @@ The first push of this commit (`f3d1a14`) was missing the `core/errors/` folder,
 
 - **Translation** of the texts: FE-07 (stage B6).
 - **Two `console.*` calls** remain (`main.ts`, `login-page.ts`), for stage B6.
+
+---
+
+## FE-05: a committed API contract, and types generated from it
+
+> Stage B4 of the plan (section 8), the second and last step. Done in `225d4fe` (2026-12-27): 33 files, +2179 / −74 lines, and `d380204`, a fix to the pre-commit hook. **This completes stage B4.**
+
+### The problem
+
+The front end described the API with hand-written TypeScript copies of the back end's classes. They had drifted before: wrong permission format, an `id` typed as text, fields the API never sends. BUG-05 and ARC-01 corrected them by hand, but nothing stopped the next drift, and nothing showed when the API changed.
+
+### The idea: one contract, checked from both sides
+
+| Side | What it does |
+|---|---|
+| The contract | `docs/api/openapi.json`, the API's OpenAPI description, **committed**: every API change shows as a diff in the pull request |
+| The back end | `OpenApiContractTest` fails when the real API no longer matches the file |
+| The front end | Its types are **generated** from the file, never written by hand. CI fails if they are out of date |
+
+So a change can't slip through: the back end can't change the API without changing the file, and the front end can't keep old types once the file changes.
+
+### Making the contract accurate first
+
+A generator copies whatever the contract says, so the contract had to be right. It wasn't:
+
+| Gap | Fix |
+|---|---|
+| No response field was marked *required*, so every generated field would be optional | A converter reads the Java records: a field is required unless it's marked `@Nullable`, which also means it may be `null` |
+| The public names were Java class names (`UserProfileResponseDTO`), so renaming a class would break the front end | Each DTO has a deliberate public name: `UserProfile`, `Role`, `LoginRequest`... A test fails if a `...DTO` name appears |
+| Permissions were plain text | A `Permission` list, filled from the back end's permission registry, used by every field marked `@PermissionValues`. The marker is explicit: nothing is guessed from a field's name |
+| Every endpoint said "200" (found by an external review); creating a role really answers 201, deleting 204 | Handlers declare their status with `@ResponseStatus`: one annotation sets the real status and the documented one. An architecture rule forces the rare handler that builds its own response to document it |
+
+One attempt was reverted: naming the generic page type `Page` dropped the item type from its name, so every paged list would have shared one name. It keeps springdoc's composed name, `PageResponseRole`.
+
+### The commit, point by point
+
+#### 1. "The snapshot only changes with the API"
+
+The file is normalized: keys in alphabetical order, no server address (it depends on where the API runs), and the version set to `0.0.0` (it changes with every release, and OpenAPI requires one). Two runs give an identical file. When a change is intended, one command updates it: `./mvnw test -Dtest=OpenApiContractTest -Dopenapi.update`.
+
+#### 2. "Types generated, and checked"
+
+`npm run generate:api` first **validates** the contract (a broken document is refused with a precise message), then generates the types and formats them. `npm run check:api` does the same without writing, and fails if the committed types differ: CI runs it. Both are plain Node, so they work on Windows too.
+
+The app's own type names are now one-line aliases, e.g. `LoginRequestDto = ApiSchemas['LoginRequest']`. Login fields are required, the login answer is only a message, and `AppPermission` comes from the back end's registry.
+
+#### 3. "Each feature owns its types"
+
+The generated file stays one file: some types belong to no single feature (the error format, permissions, pages), and it's an artifact, like a lock file. What matters is who uses it, and ESLint enforces that:
+
+| File | May import |
+|---|---|
+| `core/api/api-types.ts` | The generated file |
+| A feature's `*.model.ts` (and the session DTOs in `core/auth`) | `api-types` |
+| Components and services | Only their feature's model file |
+
+Paths are written once: `api-contract.config.cjs` on the front end, a Maven property on the back end.
+
+#### 4. "The pre-commit hook from an IDE"
+
+Committing from IntelliJ failed with `npx: not found`. An IDE started from the desktop doesn't read `~/.bashrc`, where nvm puts Node on the path. The hook now loads nvm's default Node itself, and otherwise stops with a message saying what to do.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Back-end build | 400 tests pass, Checkstyle and formatting clean, coverage gates met; the snapshot equals the live API |
+| Front end | `check:api`, lint, format check, 75 tests and the build pass; dependency scan clean |
+| A field made non-nullable in Java | The contract test fails |
+| The version removed from the contract | `check:api` refuses the document |
+| `password` made optional in the contract | The front-end tests fail at compile time |
+| A handler's status hidden or removed | The architecture test fails, or `RoleManagementTest` gets 200 instead of 201 |
+| A permission field without its marker | The contract test fails |
+| A component importing the generated types | ESLint refuses it |
+| The hook in IntelliJ's environment | Finds Node; without nvm, prints the message |
+
+### Not done
+
+- **The generated file's header** ("auto-generated, do not edit") is missing since the generator became a script; to restore.
+- **Logout answers 200, refresh 204:** an inconsistency, left because changing it changes behaviour.
+- **The permission guard** still builds a permission from a feature name with a cast: FE-04 (stage B5).
