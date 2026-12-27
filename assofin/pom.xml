@@ -29,7 +29,7 @@
         <jacoco.minimum.branches>0.75</jacoco.minimum.branches>
         <spotless.version>3.11.0</spotless.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
-        <extra-enforcer-rules.version>1.12.1</extra-enforcer-rules.version>
+        <extra-enforcer-rules.version>1.14.0</extra-enforcer-rules.version>
         <archunit.version>1.5.1</archunit.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
     </properties>
