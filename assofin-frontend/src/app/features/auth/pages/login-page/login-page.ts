@@ -27,11 +27,10 @@ export class LoginPage {
     this.errorMessage.set(null);
 
     this.authService.login(credentials).subscribe({
-      next: (data) => {
+      next: () => {
         this.isLoading.set(false);
-        // eslint-disable-next-line no-console -- LOG-01 front end (stage B6) replaces this with the app's logger.
-        console.log(data.message);
-        this.router.navigateByUrl('/'); //navigate user to the main view
+        // AuthService already holds the user (FE-01), so the guard lets this navigation through.
+        void this.router.navigateByUrl('/');
       },
       error: (err: unknown) => {
         this.isLoading.set(false);

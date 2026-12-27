@@ -7,6 +7,7 @@ import { provideApiHttpClient } from '@core/interceptors/api-interceptors';
 import { NotificationService } from '@core/services/notification.service';
 import { LoginPage } from './login-page';
 import { TEST_APP_CONFIG } from '../../../../../testing/test-providers';
+import { ADMIN_PROFILE } from '../../../../../testing/auth-fixtures';
 
 /** FE-03: every login error is shown once, under the form, never as a toast. */
 describe('LoginPage', () => {
@@ -71,9 +72,13 @@ describe('LoginPage', () => {
     expect(show).not.toHaveBeenCalled();
   });
 
-  it('success: no message, and the app opens', () => {
+  it('success: the profile is loaded first (FE-01), then no message and the app opens', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    answerLogin(200, { message: 'ok' });
+    answerLogin(200, { message: 'Login successful' });
+    expect(navigate).not.toHaveBeenCalled(); // not before the profile is known
+
+    http.expectOne('/api/v1/users/me').flush(ADMIN_PROFILE);
+    fixture.detectChanges();
     expect(shownMessage()).toBe('');
     expect(navigate).toHaveBeenCalledWith('/');
   });

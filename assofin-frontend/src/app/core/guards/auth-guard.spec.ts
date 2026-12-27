@@ -1,16 +1,30 @@
 import { TestBed } from '@angular/core/testing';
-import { CanMatchFn } from '@angular/router';
+import { PartialMatchRouteSnapshot, provideRouter, Router, UrlTree } from '@angular/router';
+import { firstValueFrom, Observable, of } from 'rxjs';
+import { AuthService } from '@auth/services/auth.service';
+import { ADMIN_PROFILE } from '../../../testing/auth-fixtures';
 import { authGuard } from './auth-guard';
 
-describe('authGuard', () => {
-  const executeGuard: CanMatchFn = (...guardParameters) =>
-    TestBed.runInInjectionContext(() => authGuard(...guardParameters));
+describe('authGuard (FE-01)', () => {
+  function run(user: typeof ADMIN_PROFILE | null): Promise<boolean | UrlTree> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { checkSession: () => of(user) } },
+      ],
+    });
+    const result = TestBed.runInInjectionContext(() =>
+      authGuard({}, [], {} as PartialMatchRouteSnapshot),
+    ) as Observable<boolean | UrlTree>;
+    return firstValueFrom(result);
+  }
 
-  beforeEach(() => {
-    TestBed.configureTestingModule({});
+  it('lets a signed-in user in', async () => {
+    expect(await run(ADMIN_PROFILE)).toBe(true);
   });
 
-  it('should be created', () => {
-    expect(executeGuard).toBeTruthy();
+  it('sends anyone else to /auth', async () => {
+    const result = await run(null);
+    expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe('/auth');
   });
 });

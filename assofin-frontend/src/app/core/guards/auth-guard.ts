@@ -1,38 +1,14 @@
 import { CanMatchFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
+import { map } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
-import { map, take } from 'rxjs/operators';
-import { catchError, of } from 'rxjs'; // Ensure correct import path
 
+/** The signed-in part of the app: anyone else goes to /auth. checkSession() never errors (FE-01). */
 export const authGuard: CanMatchFn = () => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
-  return authService.checkSession().pipe(
-    take(1),
-    map((user) => {
-      /*
-       * Authenticated.
-       */
-      if (user) {
-        return true;
-      }
-      /*
-       * No authenticated user.
-       */
-      return router.createUrlTree(['/auth']);
-    }),
-    catchError(() => {
-      /*
-       * /auth/me returned 401.
-       *
-       * AuthService has already cleared the
-       * application authentication state.
-       *
-       * This is the ONLY place responsible for
-       * authentication-driven navigation.
-       */
-      return of(router.createUrlTree(['/auth']));
-    }),
-  );
+  return authService
+    .checkSession()
+    .pipe(map((user) => (user ? true : router.createUrlTree(['/auth']))));
 };

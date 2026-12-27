@@ -1,37 +1,17 @@
 import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
+import { map } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
-import { map, take } from 'rxjs/operators';
-import { catchError, of } from 'rxjs'; // Ensure correct import path
+
+/**
+ * The signed-out pages: a signed-in user is sent away. checkSession() never errors (FE-01), so no
+ * catchError. The target, '/dashboard', doesn't exist yet and the guard isn't on any route: FE-04.
+ */
 export const reverseAuthGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
-  return authService.checkSession().pipe(
-    take(1),
-    map((user) => {
-      /*
-       * Authenticated.
-       */
-      if (!user) {
-        return true;
-      }
-      /*
-       * No authenticated user.
-       */
-      return router.createUrlTree(['/dashboard']);
-    }),
-    catchError(() => {
-      /*
-       * /auth/me returned 401.
-       *
-       * AuthService has already cleared the
-       * application authentication state.
-       *
-       * This is the ONLY place responsible for
-       * authentication-driven navigation.
-       */
-      return of(router.createUrlTree(['/dashboard']));
-    }),
-  );
+  return authService
+    .checkSession()
+    .pipe(map((user) => (user ? router.createUrlTree(['/dashboard']) : true)));
 };
