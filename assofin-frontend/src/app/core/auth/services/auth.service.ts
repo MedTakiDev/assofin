@@ -39,6 +39,14 @@ export class AuthService {
     return requiredPermissions.some((permission) => this.hasPermission(permission));
   }
 
+  /** True if the signed-in user has every one of the permissions (and is signed in). */
+  hasAllPermissions(requiredPermissions: AppPermission[]): boolean {
+    return (
+      this.currentUser() !== null &&
+      requiredPermissions.every((permission) => this.hasPermission(permission))
+    );
+  }
+
   // ============================================================
   // Session
   // ============================================================

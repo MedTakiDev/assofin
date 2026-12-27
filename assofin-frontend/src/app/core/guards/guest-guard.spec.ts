@@ -1,16 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  ActivatedRouteSnapshot,
-  provideRouter,
-  RouterStateSnapshot,
-  UrlTree,
-} from '@angular/router';
+import { PartialMatchRouteSnapshot, provideRouter, Router, UrlTree } from '@angular/router';
 import { firstValueFrom, Observable, of } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
 import { ADMIN_PROFILE } from '../../../testing/auth-fixtures';
-import { reverseAuthGuard } from './reverse-auth-guard';
+import { guestGuard } from './guest-guard';
 
-describe('reverseAuthGuard (FE-01)', () => {
+describe('guestGuard (FE-04)', () => {
   function run(user: typeof ADMIN_PROFILE | null): Promise<boolean | UrlTree> {
     TestBed.configureTestingModule({
       providers: [
@@ -19,16 +14,17 @@ describe('reverseAuthGuard (FE-01)', () => {
       ],
     });
     const result = TestBed.runInInjectionContext(() =>
-      reverseAuthGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      guestGuard({}, [], {} as PartialMatchRouteSnapshot),
     ) as Observable<boolean | UrlTree>;
     return firstValueFrom(result);
   }
 
-  it('lets a signed-out visitor see the page', async () => {
+  it('lets a signed-out visitor see the sign-in page', async () => {
     expect(await run(null)).toBe(true);
   });
 
-  it('sends a signed-in user away (target fixed in FE-04)', async () => {
-    expect(await run(ADMIN_PROFILE)).toBeInstanceOf(UrlTree);
+  it('sends a signed-in user home', async () => {
+    const result = await run(ADMIN_PROFILE);
+    expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe('/');
   });
 });

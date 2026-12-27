@@ -72,6 +72,19 @@ describe('LoginPage', () => {
     expect(show).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a page of the app', '/roles/1?tab=permissions', '/roles/1?tab=permissions'],
+    ['another site (open redirect)', 'https://evil.example', '/'],
+    ['a protocol-relative link', '//evil.example', '/'],
+  ])('success with a returnUrl to %s (FE-04)', async (_case, returnUrl, expected) => {
+    const router = TestBed.inject(Router);
+    await router.navigate([], { queryParams: { returnUrl } });
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    answerLogin(200, { message: 'Login successful' });
+    http.expectOne('/api/v1/users/me').flush(ADMIN_PROFILE);
+    expect(navigate).toHaveBeenCalledWith(expected);
+  });
+
   it('success: the profile is loaded first (FE-01), then no message and the app opens', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     answerLogin(200, { message: 'Login successful' });

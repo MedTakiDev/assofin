@@ -51,14 +51,15 @@ The values are checked when the app loads: a wrong one (`localhost:8080` without
 src/app/
 ├─ core/            Used by the whole app
 │  ├─ api/          The API's types, generated from the contract (generated/: never edit it)
-│  ├─ auth/         The session: AuthService (current user, permissions), AuthRepository (HTTP), DTOs
+│  ├─ auth/         The session: AuthService (current user, permissions), AuthRepository (HTTP), DTOs, *appHasPermission
 │  ├─ config/       APP_CONFIG, built from the environment variables
-│  ├─ guards/       authGuard (signed in), reverseAuthGuard (signed out), permissionGuard(feature)
+│  ├─ guards/       authGuard (signed in, with returnUrl), guestGuard (signed out), permissionGuard (route data)
 │  ├─ errors/       The error texts, keyed by code; SKIP_GLOBAL_ERROR
 │  ├─ interceptors/ credentials, error (every failure as an ApiProblem), session refresh, timeout; provideApiHttpClient
 │  ├─ models/       ApiProblem: the API's error body (RFC 9457)
+│  ├─ routing/      APP_PATHS (/auth, /, /403); safeReturnUrl (no redirect to another site)
 │  └─ services/     ApiService (every HTTP call), NotificationService (toasts)
-├─ features/        One folder per business area, loaded on demand (auth/ today)
+├─ features/        One folder per business area, loaded on demand (auth/, home/, errors/ for 403 and 404)
 └─ layouts/         AuthLayout (signed-out pages), MainLayout (the signed-in shell)
 ```
 
@@ -69,7 +70,7 @@ Path aliases (`tsconfig.json`): `@core/*`, `@auth/*` (`core/auth`), `@features/*
 Take `features/auth/` as the model.
 
 1. **Folder** `src/app/features/<feature>/`: `<feature>.routes.ts` exporting its routes, `pages/` for routed components, `components/` for the rest. A feature may use `core/`; features don't import each other.
-2. **Route:** add it to the `children` of the protected route in `app.routes.ts`, lazily loaded, with `canMatch: [permissionGuard('<feature>')]`. Without the `<feature>:read` permission, the feature's code isn't even downloaded. The permissions come from the back end (root `README.md`, "Add a feature").
+2. **Route:** add it to the `children` of the protected route in `app.routes.ts`, before the 404, lazily loaded, with `canMatch: [permissionGuard]` and `data: requirePermissions('<feature>:read')` (or `requireAnyPermission(...)`). Without the permission the user gets the 403 page, and the feature's code isn't even downloaded. In templates, `*appHasPermission="'<feature>:create'"` hides what the user can't use; the back end checks every call anyway. The permissions come from the back end (root `README.md`, "Add a feature").
 3. **HTTP:** call the API through `ApiService` (`get`, `post`, `put`, `patch`, `delete`, with a path such as `'roles/1'`), never `HttpClient` directly. The interceptors add the cookies and the timeout, and renew an expired session then retry once (AUTH-01). Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
 4. **Errors:** the interceptor already shows a toast for most failures. Show a message on the page only where the user can act on it.
 5. **Components:** standalone, `inject()` for dependencies, signals for state. List in `imports` exactly what the template uses: a missing import can fail silently (FE-09).

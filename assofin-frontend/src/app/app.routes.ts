@@ -1,38 +1,60 @@
 import { Routes } from '@angular/router';
 import { authGuard } from '@core/guards/auth-guard';
+import { guestGuard } from '@core/guards/guest-guard';
 
+/**
+ * The app's pages (FE-04). Fixed paths are in APP_PATHS (core/routing/app-paths.ts); a feature
+ * adds its own routes file under MainLayout's children.
+ *
+ * A page that needs permissions:
+ * ```ts
+ * {
+ *   path: 'roles',
+ *   canMatch: [permissionGuard],
+ *   data: requirePermissions('role:read'),
+ *   loadChildren: () => import('./features/roles/roles.routes').then((m) => m.ROLES_ROUTES),
+ * },
+ * ```
+ */
 export const routes: Routes = [
-  // ───────── PUBLIC ROUTES ─────────
+  // Signed out only: a signed-in user goes home.
   {
     path: 'auth',
+    canMatch: [guestGuard],
     loadComponent: () => import('./layouts/auth-layout/auth-layout').then((m) => m.AuthLayout),
-
     loadChildren: () => import('./features/auth/auth.routes').then((m) => m.AUTH_ROUTES),
   },
 
-  // ───────── PROTECTED ROUTES ─────────
+  // Signed in only: anyone else signs in first, then comes back here (returnUrl).
   {
     path: '',
-    //canMatch: [authGuard], activate this in case we set the authentication
     canMatch: [authGuard],
     loadComponent: () => import('./layouts/main-layout/main-layout').then((m) => m.MainLayout),
-
-    /* append all children here and use
     children: [
-
       {
-        path: 'users',
-        loadChildren: () =>
-          import('./features/users/users.routes')
-            .then(m => m.USERS_ROUTES)
-      }// other routes of domains should be added here and the route file added should export domain navigation
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () =>
+          import('./features/home/pages/home-page/home-page').then((m) => m.HomePage),
+      },
+      {
+        path: '403',
+        loadComponent: () =>
+          import('./features/errors/pages/forbidden-page/forbidden-page').then(
+            (m) => m.ForbiddenPage,
+          ),
+      },
+      // Feature routes go here, before the 404.
 
-    ]*/
-  },
-
-  // ───────── FALLBACK ─────────
-  {
-    path: '**',
-    redirectTo: '',
+      // A mistyped address. Inside the signed-in shell: a visitor who isn't signed in signs in
+      // first, so the list of pages isn't revealed to them.
+      {
+        path: '**',
+        loadComponent: () =>
+          import('./features/errors/pages/not-found-page/not-found-page').then(
+            (m) => m.NotFoundPage,
+          ),
+      },
+    ],
   },
 ];
