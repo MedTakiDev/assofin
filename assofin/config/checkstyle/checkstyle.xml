@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+  LOG-01: only these two rules, on purpose (no full style guide, Spotless formats the code).
+  RegexpSingleline reads every line, comments included: a print that is commented out fails too,
+  because one uncomment brings it back. ArchitectureTest covers the same ground on the bytecode.
+-->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="fileExtensions" value="java"/>
+    <property name="severity" value="error"/>
+
+    <module name="RegexpSingleline">
+        <property name="id" value="noStandardStreams"/>
+        <property name="format" value="System\.(out|err)\."/>
+        <property name="message" value="Use the SLF4J logger (@Slf4j), not the standard streams (LOG-01)."/>
+    </module>
+
+    <module name="RegexpSingleline">
+        <property name="id" value="noPrintStackTrace"/>
+        <property name="format" value="\.printStackTrace\("/>
+        <property name="message" value="Log the exception once with the SLF4J logger instead (LOG-01)."/>
+    </module>
+</module>

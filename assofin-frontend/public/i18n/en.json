@@ -1,0 +1,65 @@
+{
+  "app": {
+    "name": "Assofin"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "fr": "Français",
+    "ar": "العربية"
+  },
+  "titles": {
+    "signIn": "Sign in",
+    "home": "Home",
+    "forbidden": "Access denied",
+    "notFound": "Page not found"
+  },
+  "errors": {
+    "BAD_CREDENTIALS": "Invalid email or password. Please try again.",
+    "AUTHENTICATION_REQUIRED": "Your session has expired. Please sign in again.",
+    "SESSION_EXPIRED": "Your session has expired. Please sign in again.",
+    "ACCESS_DENIED": "You do not have permission to do this.",
+    "CSRF_TOKEN_INVALID": "This page is out of date. Reload it and try again.",
+    "TOO_MANY_ATTEMPTS": "Too many attempts. Please wait a few minutes and try again.",
+    "REQUEST_TIMEOUT": "The server took too long to answer. Please try again.",
+    "NETWORK_ERROR": "Cannot reach the server. Check your internet connection.",
+    "tooManyAttemptsOneMinute": "Too many attempts. Please wait a minute and try again.",
+    "tooManyAttemptsMinutes": "Too many attempts. Please wait {{minutes}} minutes and try again.",
+    "generic": "Something went wrong. Please try again.",
+    "server": "Something went wrong on our side. Please try again later.",
+    "reference": "Reference: {{id}}"
+  },
+  "login": {
+    "title": "Sign in",
+    "email": "Email",
+    "emailPlaceholder": "name@example.org",
+    "password": "Password",
+    "passwordPlaceholder": "Password",
+    "showPassword": "Show the password",
+    "hidePassword": "Hide the password",
+    "submit": "Sign in",
+    "noAccount": "Don't have an account yet? Contact your association's administrators."
+  },
+  "shell": {
+    "navigation": "Main navigation",
+    "signedInAs": "Signed in as {{name}}",
+    "signOut": "Sign out"
+  },
+  "nav": {
+    "home": "Home"
+  },
+  "home": {
+    "welcome": "Welcome, {{name}}",
+    "signedIn": "You are signed in."
+  },
+  "forbidden": {
+    "title": "Access denied",
+    "message": "You don't have permission to open this page. Ask an administrator if you need it.",
+    "back": "Back to the home page"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "message": "This address doesn't match any page. Check it, or go back to the home page.",
+    "back": "Back to the home page"
+  }
+}

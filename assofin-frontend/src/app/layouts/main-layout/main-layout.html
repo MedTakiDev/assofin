@@ -1,2 +1,32 @@
-<p>main-layout works!</p>
-<router-outlet></router-outlet>
+<div class="shell">
+  <header class="shell-header">
+    <a class="brand" routerLink="/">{{ 'app.name' | transloco }}</a>
+    <div class="session">
+      <app-language-switcher />
+      <span class="user">{{ 'shell.signedInAs' | transloco: { name: userName() } }}</span>
+      <button (click)="signOut()" pButton severity="secondary" type="button">
+        {{ 'shell.signOut' | transloco }}
+      </button>
+    </div>
+  </header>
+
+  <nav [attr.aria-label]="'shell.navigation' | transloco" class="shell-nav">
+    <ul>
+      @for (item of navItems(); track item.path) {
+        <li>
+          <a
+            [routerLinkActiveOptions]="{ exact: item.path === '/' }"
+            [routerLink]="item.path"
+            ariaCurrentWhenActive="page"
+            routerLinkActive="active"
+            >{{ item.labelKey | transloco }}</a
+          >
+        </li>
+      }
+    </ul>
+  </nav>
+
+  <section class="shell-page">
+    <router-outlet></router-outlet>
+  </section>
+</div>

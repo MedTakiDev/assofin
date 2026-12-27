@@ -1,43 +1,39 @@
 # ==============================================================================
-# DEVELOPMENT ENVIRONMENT CONFIGURATION (application-dev.yml)
+# DEVELOPMENT PROFILE (application-dev.yml)
 # ==============================================================================
+# Only what differs from application.yml for local development on plain HTTP.
 spring:
-  datasource:
-    # 'postgres-db' matches the service name defined in your compose.yaml file
-    # Internal container port for postgres is always 5432
-    url: jdbc:postgresql://${POSTGRES_HOST}:5432/${POSTGRES_DB}
-    username: ${POSTGRES_USER}
-    password: ${POSTGRES_PASSWORD}
+  config:
+    # Reads the repository-root .env, whether the app starts from the repository root or from
+    # assofin/. Only the dev profile does this: production gets real environment variables,
+    # which always take precedence over this file.
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
     properties:
       hibernate:
         format_sql: true
 
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      username: default
-      password: ${REDIS_PASSWORD}
-      timeout: ${REDIS_TIMEOUT_MS:2000ms}
-      client-type: lettuce
+# SQL statements in the dev log only, through the logger rather than show-sql (which bypasses logging).
+# Health details (database, Redis and mail versions, disk space) locally only.
+management:
+  endpoint:
+    health:
+      show-details: always
 
-  mail:
-    host: ${MAIL_HOST}
-    port: ${MAIL_PORT}
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
+logging:
+  level:
+    org.hibernate.SQL: debug
+    com.association.assofin: debug
 
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-
-          connectiontimeout: 5000
-          timeout: 5000
-          writetimeout: 5000
+application:
+  security:
+    expose-api-docs: true # Swagger UI for local development. Never set this in any other profile.
+    cookie:
+      # Local development runs on plain HTTP, which the __Host- prefix and Secure forbid.
+      # Never set these in any other profile.
+      name: access_token
+      secure: false
+    refresh-token:
+      cookie-name: refresh_token # __Secure- requires HTTPS too

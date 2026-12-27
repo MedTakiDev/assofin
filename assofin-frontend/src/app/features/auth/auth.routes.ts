@@ -1,10 +1,9 @@
-import {Routes} from '@angular/router';
+import { Routes } from '@angular/router';
 
-export const AUTH_ROUTES: Routes =[
+export const AUTH_ROUTES: Routes = [
   {
     path: '',
-    loadComponent: () =>
-      import('./pages/login-page/login-page')
-        .then((m) => m.LoginPage),
+    title: 'titles.signIn',
+    loadComponent: () => import('./pages/login-page/login-page').then((m) => m.LoginPage),
   },
-]
+];

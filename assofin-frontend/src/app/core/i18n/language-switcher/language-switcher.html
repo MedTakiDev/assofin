@@ -1,0 +1,10 @@
+<label class="language-switcher">
+  <span class="label">{{ 'language.label' | transloco }}</span>
+  <select (change)="choose($any($event.target).value)">
+    @for (code of languages; track code) {
+      <option [lang]="code" [selected]="code === language.current()" [value]="code">
+        {{ 'language.' + code | transloco }}
+      </option>
+    }
+  </select>
+</label>

@@ -1,0 +1,19 @@
+# Accepted vulnerabilities. CI fails on every known vulnerability that is not listed here.
+#
+# Add an entry only when no fixed version exists or the vulnerable code can't be reached, and always
+# give a reason and an expiry date. After that date the build fails again, so it gets reviewed.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31
+# reason = "No fixed version yet. The vulnerable parser is not used by this application."
+
+# JJWT up to 0.13.0 (latest): a compressed JWE can inflate to hundreds of megabytes once decrypted.
+# Not reachable: JwtService's two parsers only verify signatures (verifyWith, never decryptWith or a
+# key locator), so a JWE is refused before it is decrypted, hence before it is decompressed.
+# JwtServiceTest.anEncryptedCompressedTokenIsRefusedBeforeItIsDecompressed proves it. Remove this
+# entry when a fixed JJWT is released (upgrade it then).
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+ignoreUntil = 2027-03-31
+reason = "No fixed JJWT version. JWE is never decrypted (signature-only parsers), so the decompression is unreachable; see JwtServiceTest."

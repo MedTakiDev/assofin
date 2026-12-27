@@ -1,59 +1,62 @@
-<form [formGroup]="loginForm" (ngSubmit)="signIn($event)">
+<form (ngSubmit)="signIn($event)" [formGroup]="loginForm">
   <div class="form-header">
-    <h4>Your logo</h4>
-    <h3>Login</h3>
+    <h4>{{ 'app.name' | transloco }}</h4>
+    <h3>{{ 'login.title' | transloco }}</h3>
   </div>
 
   <div class="form-fields-container">
-    <label for="email">Email</label>
-    <p-iconfield>
-      <input
-        pInputText
-        id="email"
-        type="email"
-        variant="filled"
-        formControlName="email"
-        placeholder="username@gmail.com" />
-      <p-inputicon>
-        <svg data-p-icon="user" />
-      </p-inputicon>
-    </p-iconfield>
+    <label for="email">{{ 'login.email' | transloco }}</label>
+    <input
+      [placeholder]="'login.emailPlaceholder' | transloco"
+      autocomplete="username"
+      formControlName="email"
+      id="email"
+      pInputText
+      type="email"
+      variant="filled"
+    />
   </div>
 
   <div class="form-fields-container">
-    <label for="password">Password</label>
+    <label for="password">{{ 'login.password' | transloco }}</label>
     <p-iconfield>
       <input
-        pInputPassword
-        id="password"
+        [placeholder]="'login.passwordPlaceholder' | transloco"
         [type]="mask() ? 'password' : 'text'"
+        autocomplete="current-password"
         formControlName="password"
-        placeholder="Password" />
+        id="password"
+        pInputPassword
+      />
 
-      <p-inputicon (click)="toggleMask()" style="cursor: pointer">
-        @if (mask()) {
-          <svg data-p-icon="eye"></svg>
-        } @else {
-          <svg data-p-icon="eye-slash"></svg>
-        }
+      <!-- A button, so the keyboard reaches it and screen readers say what it does. -->
+      <p-inputicon>
+        <button
+          (click)="toggleMask()"
+          [attr.aria-label]="(mask() ? 'login.showPassword' : 'login.hidePassword') | transloco"
+          [attr.aria-pressed]="!mask()"
+          class="mask-toggle"
+          type="button"
+        >
+          <!-- Drawn by EyeIcon and EyeSlashIcon (imported in login-form.ts): without them the <svg>
+               stays empty, invisible, and at its default size covers the Sign in button (TST-01). -->
+          @if (mask()) {
+            <svg data-p-icon="eye"></svg>
+          } @else {
+            <svg data-p-icon="eyeslash"></svg>
+          }
+        </button>
       </p-inputicon>
     </p-iconfield>
-    <a href="#">or forget password</a>
   </div>
 
   <div class="form-fields-container">
-    <button
-      class="large-form-button"
-      pButton
-      type="submit"
-      [disabled]="loginForm.invalid">
-      Sign In
+    <button [disabled]="loginForm.invalid" class="large-form-button" pButton type="submit">
+      {{ 'login.submit' | transloco }}
     </button>
   </div>
 
   <div class="Oauth2">
-
-    <span>Don’t have an account yet? <a (click)="requestSignup.emit()" >Register for free</a></span>
-
+    <span>{{ 'login.noAccount' | transloco }}</span>
   </div>
 </form>

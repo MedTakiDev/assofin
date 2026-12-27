@@ -1,7 +1,7 @@
-import {AuthUserProfileDto} from './auth-user-profile.dto';
+import { ApiSchemas } from '@core/api/api-types';
 
-export interface AuthResponseDto {
-  token: string;
-  user: AuthUserProfileDto | null;
-  message: string;
-}
+/**
+ * The body of POST /auth/login: only a message. The tokens are HttpOnly cookies, never in the
+ * body (AUTH-02); the user comes from GET /users/me.
+ */
+export type AuthResponseDto = ApiSchemas['LoginResponse'];

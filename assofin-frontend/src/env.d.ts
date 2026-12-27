@@ -6,6 +6,7 @@ declare interface Env {
   readonly NG_APP_API_BASE_URL: string;
   readonly NG_APP_API_TIMEOUT: string;
   readonly NG_APP_PRIMEUI_LICENSE_KEY: string;
+  readonly NG_APP_LOG_LEVEL: string;
 }
 
 // Choose how to access the environment variables.
@@ -25,5 +26,7 @@ declare const _NGX_ENV_: Env;
 
 // 3. Use process.env.YOUR_ENV_VAR in your code. (deprecated)
 declare namespace NodeJS {
+  // Declaration merging into NodeJS.ProcessEnv needs an interface, even an empty one.
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   export interface ProcessEnv extends Env {}
 }

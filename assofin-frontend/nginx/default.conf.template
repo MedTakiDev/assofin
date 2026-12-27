@@ -1,0 +1,64 @@
+# The front end's web server (OPS-01). A template: the image's entrypoint replaces
+# ${API_UPSTREAM} with the environment variable when the container starts; nginx's own
+# variables ($uri, $host...) are not environment variables and stay as they are.
+
+# The scheme the browser used: the one an outer HTTPS proxy reports, else this server's own.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml text/plain;
+
+    # The container's healthcheck. Says nothing about the back end, on purpose: a back end that
+    # restarts must not take the front end out of service too.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # The API, on the same origin as the app: the CSRF header and the SameSite=Strict cookies need
+    # it (docs/adr/0001-csrf-with-cookie-jwt.md), and no CORS is involved. The path is passed on
+    # unchanged (/api/v1/... is the back end's context path). The back end sets its own headers.
+    #
+    # Host with its port ($http_host, not $host): the back end compares the browser's Origin with
+    # the request's own origin, and a missing port turns every POST into a refused cross-origin
+    # request (403). Behind HTTPS it needs the browser's scheme too: X-Forwarded-Proto, read when
+    # the back end runs with SERVER_FORWARD_HEADERS_STRATEGY=native (README, "Deploy").
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 60s;
+    }
+
+    # Files whose name holds a hash of their content (main-AB12CD34.js...): a new release gets new
+    # names, so these can be kept for a year. A missing one is a 404, never index.html.
+    location ~* "-[A-Za-z0-9_-]{8}\.(?:js|css)$" {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Everything else (index.html, translations, images, fonts): revalidated on each use, a cheap
+    # 304 when unchanged, so a release is seen at once. Unknown paths get index.html, so a direct
+    # link to a page works (the Angular router shows it, or its 404 page).
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

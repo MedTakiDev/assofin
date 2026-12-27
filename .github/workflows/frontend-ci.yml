@@ -1,0 +1,253 @@
+# Checks every front-end change on a clean machine (OPS-02). The steps are the npm scripts
+# documented in assofin-frontend/README.md, so a failure here can be reproduced locally.
+#
+# Same rules as backend-ci.yml: Actions pinned to a full commit hash and container images to a
+# digest, because a tag can be moved by its owner. No secrets: the front end needs none to build.
+# gitleaks already scans the whole repository in backend-ci.yml; there is no second scan here.
+name: Frontend CI
+
+on:
+  # Every branch, like the back end: work stays on feature branches for a long time.
+  push:
+  pull_request:
+    branches: [main]
+
+# Read-only: if a dependency or an Action is compromised, it can't change the repository.
+permissions:
+  contents: read
+
+# A newer push cancels the older run of the same branch.
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: assofin-frontend
+
+jobs:
+  build:
+    name: Lint, test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # .env is not in the repository. Empty means "the API on the same origin", as in production
+      # behind the reverse proxy (README, "Environment variables"); set here so it's explicit.
+      NG_APP_API_BASE_URL: ""
+      # npm ci runs the "prepare" script, which would install the git hook: not wanted on CI.
+      HUSKY: "0"
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version in .nvmrc, the one developers use.
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: assofin-frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: assofin-frontend/package-lock.json
+
+      # Exactly the versions in package-lock.json; fails if package.json and the lock file disagree.
+      - name: Install dependencies
+        run: npm ci
+
+      # FE-05: the contract must be a valid OpenAPI document, and the committed TypeScript types the
+      # ones generated from it (the back end's OpenApiContractTest keeps it equal to the real API).
+      # A contract change without `npm run generate:api` fails here. Paths: api-contract.config.cjs.
+      - name: Check the API types match the contract
+        run: npm run check:api
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      # One run, no watch; the JUnit file is kept when a test fails.
+      - name: Run the unit tests with coverage
+        run: npm run test:ci -- --reporters=junit --reporters=default --output-file=test-results/junit.xml
+
+      # Strict TypeScript and templates (FE-02): a type error fails here.
+      - name: Build for production
+        run: npm run build
+
+      - name: Keep the test results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-results
+          path: assofin-frontend/test-results
+          retention-days: 7
+
+      - name: Keep the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-coverage-report
+          path: assofin-frontend/coverage
+          retention-days: 7
+
+  dependency-scan:
+    name: Scan dependencies for known vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the lock file and the exceptions file
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fails on any known vulnerability in package-lock.json. Exceptions, each with a reason and an
+      # expiry date, live in assofin-frontend/osv-scanner.toml. Same image as the back end's scan.
+      - name: Scan with OSV-Scanner
+        working-directory: .
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0
+          scan source --config /repo/assofin-frontend/osv-scanner.toml -L /repo/assofin-frontend/package-lock.json
+
+  # TST-01: the sign-in journey in a real browser, against the real back end with PostgreSQL and
+  # Redis, through the front end's Docker image (OPS-01): the production build behind nginx, its
+  # headers and its /api proxy. Every secret is generated here, for this run only, and masked in
+  # the log: nothing needs to be stored in the repository or in GitHub's secrets.
+  e2e:
+    name: Docker image and end-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HUSKY: "0"
+      NG_APP_API_BASE_URL: ""
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: assofin/pom.xml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: assofin-frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: assofin-frontend/package-lock.json
+
+      - name: Install dependencies and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # The back end's settings, as environment variables (no .env on CI). The dev profile: plain
+      # HTTP cookies, as `npm start` serves the app over HTTP.
+      - name: Generate this run's settings and secrets
+        working-directory: .
+        run: |
+          postgres_password="$(openssl rand -hex 16)"
+          redis_password="$(openssl rand -hex 16)"
+          jwt_key="$(openssl rand -base64 32)"
+          refresh_key="$(openssl rand -base64 32)"
+          admin_password="$(openssl rand -base64 24)"
+          for value in "$postgres_password" "$redis_password" "$jwt_key" "$refresh_key" "$admin_password"; do
+            echo "::add-mask::$value"
+          done
+          {
+            echo "SPRING_PROFILES_ACTIVE=dev"
+            echo "POSTGRES_HOST=127.0.0.1"
+            echo "POSTGRES_PORT=5432"
+            echo "POSTGRES_DB=assofin_e2e"
+            echo "POSTGRES_USER=assofin_e2e"
+            echo "POSTGRES_PASSWORD=$postgres_password"
+            echo "REDIS_HOST=127.0.0.1"
+            echo "REDIS_PORT=6379"
+            echo "REDIS_PASSWORD=$redis_password"
+            echo "MAIL_HOST=127.0.0.1"
+            echo "MAIL_PORT=1025"
+            echo "MAIL_SMTP_AUTH=false"
+            echo "MAIL_SMTP_STARTTLS=false"
+            echo "MAIL_FROM=no-reply@example.org"
+            echo "CORS_ALLOWED_ORIGINS=http://localhost:4200"
+            echo "JWT_SECRET_KEY=$jwt_key"
+            echo "JWT_REFRESH_SECRET=$refresh_key"
+            echo "JWT_EXPIRATION=15m"
+            echo "ADMIN_EMAIL=e2e-admin@example.org"
+            echo "ADMIN_PASSWORD=$admin_password"
+          } >> "$GITHUB_ENV"
+
+      # The images of compose.yaml and TestcontainersConfiguration, pinned to a digest.
+      - name: Start PostgreSQL and Redis
+        working-directory: .
+        run: |
+          docker run -d --name postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB -e POSTGRES_USER -e POSTGRES_PASSWORD \
+            postgres@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+          docker run -d --name redis -p 127.0.0.1:6379:6379 \
+            redis@sha256:9f8d2d789b9a1d1e3f283f979aa9cbf393373806472e1ccd460e2f9c869b833b \
+            redis-server --requirepass "$REDIS_PASSWORD"
+          for i in $(seq 1 30); do
+            docker exec postgres pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" && exit 0
+            sleep 2
+          done
+          exit 1
+
+      # Started outside the repository, so no .env can be read by accident.
+      - name: Build and start the back end
+        working-directory: assofin
+        run: |
+          ./mvnw -B -ntp -DskipTests package
+          cp target/assofin-*-SNAPSHOT.jar "$RUNNER_TEMP/app.jar"
+          cd "$RUNNER_TEMP" && nohup java -jar app.jar > backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8081/actuator/health/readiness && exit 0
+            sleep 2
+          done
+          tail -n 100 "$RUNNER_TEMP/backend.log"
+          exit 1
+
+      # Built, not published (OPS-03 publishes). Fails if the image would run as root.
+      - name: Build the front end's image
+        run: |
+          docker build -t assofin-frontend:ci .
+          user="$(docker image inspect --format '{{.Config.User}}' assofin-frontend:ci)"
+          echo "Image user: ${user:-root}"
+          case "$user" in ""|0|0:*|root|root:*) echo "The image must not run as root"; exit 1 ;; esac
+
+      # The back end runs on the runner itself; the container reaches it through the host gateway.
+      - name: Start the front end's image
+        run: |
+          docker run -d --name frontend --add-host=host.docker.internal:host-gateway \
+            -p 127.0.0.1:4200:8080 -e API_UPSTREAM=http://host.docker.internal:8080 assofin-frontend:ci
+          for i in $(seq 1 30); do
+            [ "$(docker inspect --format '{{.State.Health.Status}}' frontend)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs frontend
+          exit 1
+
+      - name: Run the end-to-end tests against the image
+        env:
+          E2E_BASE_URL: http://localhost:4200
+        run: E2E_ADMIN_EMAIL="$ADMIN_EMAIL" E2E_ADMIN_PASSWORD="$ADMIN_PASSWORD" npm run e2e
+
+      - name: Show the front end's log of a failed run
+        if: failure()
+        run: docker logs frontend || true
+
+      - name: Keep the report, traces and back-end log of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: |
+            assofin-frontend/playwright-report
+            assofin-frontend/test-results/e2e
+            ${{ runner.temp }}/backend.log
+          retention-days: 7

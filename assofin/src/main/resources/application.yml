@@ -1,40 +1,212 @@
 # ==============================================================================
-# GLOBAL CONFIGURATION (Loaded for all profiles)
+# SHARED CONFIGURATION (application.yml, every profile)
 # ==============================================================================
+# Every shared setting lives here, read from one environment variable each. The profile files
+# only hold what really differs. The values here are the production values: only
+# application-dev.yml relaxes them for local HTTP. Production variables are listed in the root README.
 spring:
   application:
     name: assofin
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dev} # Defaults to 'dev' if not in .env
+    # No fallback on purpose: a missing variable stops startup with
+    # "Profile '${SPRING_PROFILES_ACTIVE}' must contain a letter..." instead of silently running as dev.
+    active: ${SPRING_PROFILES_ACTIVE}
+  # Spring Boot's fallback /error body (errors that never reach GlobalExceptionHandler).
+  # These are the defaults, pinned on purpose so no profile can start leaking internals.
+  # Boot 4 moved these keys from server.error.* to spring.web.error.* (the old ones are ignored).
+  web:
+    error:
+      include-message: never
+      include-binding-errors: never
+      include-stacktrace: never
+      include-exception: false
+      whitelabel:
+        enabled: false
 
-# Global security attributes
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    # OPS-01: a request waits at most 5s for a connection, then fails (500) instead of piling up for
+    # Hikari's default 30s. 10 connections serve far more than 10 users: each is held only for a
+    # transaction. Raise DB_POOL_SIZE with the number of instances in mind (each has its own pool).
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 5000 # milliseconds: Hikari takes a plain number, not a duration
+
+  # OPS-01: on SIGTERM, stop accepting requests and let those in progress finish, for at most 20s.
+  # Keep the orchestrator's grace period longer (Docker's default 10s is too short: docker stop -t 30).
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+  # Refresh tokens (AUTH-01). Boot's auto-configuration and StringRedisTemplate, no custom config
+  # (ARC-03). Short timeouts: when Redis is down, /auth/refresh answers 503 in about 2s instead of
+  # hanging for Lettuce's default minute. Requests with a valid access token don't use Redis at all.
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: 2s
+      connect-timeout: 2s
+      # No Redis repositories: only StringRedisTemplate. Otherwise Spring Data asks, for every JPA
+      # repository, whether it might belong to Redis.
+      repositories:
+        enabled: false
+
+  # The schema belongs to Flyway (src/main/resources/db/migration), in every profile. Hibernate only
+  # checks at startup that the entities match the tables, and stops the application if they don't.
+  # Never change a migration that has run anywhere: add a new V<n>__description.sql instead.
+  jpa:
+    # BUG-04: no session kept open for the whole request. Every lazy association must be loaded in
+    # the service's transaction; a mistake fails loudly (LazyInitializationException) instead of
+    # running hidden queries from the controller or during JSON serialization.
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # Send inserts and updates in JDBC batches of up to 50 statements (the sequences' block size),
+        # grouped by table so a saveAll of mixed entities still batches.
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        # Safety net against N+1 (PER-03): a lazy collection or proxy touched in a loop is loaded for up
+        # to 50 owners in one query (where ... in (...)), not one query per owner. Hot paths still use
+        # an explicit fetch (entity graph), as the role list does.
+        default_batch_fetch_size: 50
+
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          # Secure by default: only a local mail catcher (MailDev) turns these off, in .env.
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:true}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+# API documentation follows one switch, application.security.expose-api-docs (see ApiDocsProperties).
+# It is off unless a profile turns it on: when off, these endpoints do not exist.
+springdoc:
+  api-docs:
+    enabled: ${application.security.expose-api-docs:false}
+  swagger-ui:
+    enabled: ${application.security.expose-api-docs:false}
+    # SEC-07: "Try it out" copies the XSRF-TOKEN cookie into the X-XSRF-TOKEN header, like the app.
+    # Sign in first through POST /auth/login (exempt from CSRF): the browser then has both cookies.
+    csrf:
+      enabled: true
+      cookie-name: XSRF-TOKEN
+      header-name: X-XSRF-TOKEN
+
 application:
   cors:
-    allowed-origins:
-      - "http://localhost:4200"
-      - "https://your-production-domain.com"
-    allowed-methods:
-      - "GET"
-      - "POST"
-      - "PUT"
-      - "DELETE"
-      - "OPTIONS"
-      - "PATCH"
-    allowed-headers:
-        - "Authorization"
-        - "Content-Type"
-        - "X-Requested-With"
-        - "Accept"
-    exposed-headers:
-        - "Authorization"
-    max-age: 3600
+    # Comma-separated exact origins of the front end, e.g. https://app.example.org
+    # Methods, headers and max-age have defaults in CorsProperties.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
   security:
+    cookie:
+      # The __Host- prefix makes browsers enforce Secure, Path=/ and no Domain, so a subdomain or an
+      # insecure origin cannot plant or overwrite the cookie. It requires HTTPS: every server other
+      # than a developer machine must use it. AuthCookieProperties checks the combination at startup.
+      name: __Host-access_token
+      secure: true
+    # AUTH-01: the opaque, rotated refresh token. Its cookie reuses secure, same-site and domain from
+    # the cookie settings above. __Host- would need Path=/, so the production name is __Secure-, and
+    # the path covers exactly /auth/refresh and /auth/logout (logout needs it to revoke the session).
+    refresh-token:
+      cookie-name: __Secure-refresh_token
+      cookie-path: /api/v1/auth
+      idle-ttl: 8h # unused for this long: log in again
+      absolute-ttl: 7d # at most this long after the login, however active
+      reuse-grace: 10s # a rotated token sent again within this window is a race (two tabs), not a theft
+    # SEC-06: brute-force limits on /auth/login and /auth/refresh, counted in Redis. Per email and per
+    # client address; a refused attempt gets 429 with Retry-After. The address is the one the server
+    # sees: behind a reverse proxy, set server.forward-headers-strategy (see AuthThrottle).
+    auth-throttle:
+      max-failures-per-email: 10
+      max-failures-per-address: 50
+      failure-window: 15m
+      max-requests-per-address: 60 # login and refresh, failed or not
+      request-window: 1m
     jwt:
       secret-key: ${JWT_SECRET_KEY}
-      expiration: ${JWT_EXPIRATION_MS}
-  frontend:
-    activation-url: ${FRONTEND_ACTIVATION_URL}
+      # A duration such as 24h or 15m. A plain number is read as milliseconds.
+      expiration: ${JWT_EXPIRATION}
+      # Written into every token and required when reading one (SEC-09): a token made for another
+      # application, even one sharing the key, is refused. Change them per deployment if you like.
+      issuer: ${JWT_ISSUER:assofin}
+      audience: ${JWT_AUDIENCE:assofin-web}
+      # Tolerance for servers whose clocks differ slightly. Access tokens only: a refresh token's
+      # exp is the session's hard end, checked without tolerance.
+      clock-skew: 30s
+      # AUTH-02: the refresh token is a JWT of its own kind, signed with its own key (startup fails if
+      # it is missing, weak, or equal to secret-key) and accepted only for this audience. Changing the
+      # key ends every session.
+      refresh-secret-key: ${JWT_REFRESH_SECRET}
+      refresh-audience: assofin-refresh
+  mail:
+    # Sender of every email. Must belong to a domain the SMTP server may send for (SPF, DKIM).
+    from: ${MAIL_FROM}
+  # Default administrator, created at startup only while no user holds the ADMIN role.
+  # Empty defaults keep startup working once an admin exists; if no admin exists and these are
+  # empty, AdminUserInitializer stops the application with an explicit message.
+  bootstrap:
+    admin:
+      email: ${ADMIN_EMAIL:}
+      password: ${ADMIN_PASSWORD:}
+      firstname: ${ADMIN_FIRSTNAME:System}
+      lastname: ${ADMIN_LASTNAME:Administrator}
+
+logging:
+  level:
+    root: INFO
+    com.association.assofin: INFO
+  pattern:
+    # LOG-01: every text line carries the request id and, once the caller is known, the user id
+    # (RequestCorrelationFilter, JwtAuthenticationFilter). Production writes JSON instead, where both
+    # are fields (application-prod.yml).
+    correlation: "[%X{requestId:-}] [user=%X{userId:-}] "
 
 server:
+  shutdown: graceful # Boot's default since 3.4, pinned with the timeout above
   servlet:
-    context-path: /api/v1/
+    # The version lives here while there is a single API version. Moving it to the controllers
+    # later (context-path /api, mappings /v1/...) keeps every URL unchanged.
+    context-path: /api/v1
+
+# OPS-01: Actuator lives on its own port, never on the API's. Publish only the API port (8080) to
+# the outside; the management port is for the orchestrator, the container healthcheck and Prometheus
+# on the internal network. Its paths ignore the API's context path: http://host:8081/actuator/health.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness: the process works; /actuator/health/readiness: it can serve.
+      probes:
+        enabled: true
+      # Readiness needs the database only. Redis and mail are reported by /actuator/health but must
+      # not take the instance out of service: without Redis, logins still work (AUTH-01), and mail is
+      # only needed by some requests.
+      group:
+        readiness:
+          include: readinessState, db
+      show-components: always
+      show-details: never
+  info:
+    java:
+      enabled: true
+

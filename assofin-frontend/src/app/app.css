@@ -1,3 +1,7 @@
-.app-layout-workspace{
-  
+.app-layout-workspace {
+}
+
+/* Focused by code after navigation, never by Tab: no focus ring around the whole page. */
+#main-content:focus {
+  outline: none;
 }

@@ -2,6 +2,9 @@
 <div class="app-layout-workspace">
   <!-- 📺 The notification layer stays floating over the entire website view -->
   <p-toast />
-  <!-- Main routing canvas containing feature components like LoginPage -->
-  <router-outlet></router-outlet>
+  <!-- Main routing canvas. Focused after each navigation (App), so keyboard and screen-reader users
+       start on the new page; tabindex="-1" makes it focusable by code but not a Tab stop. -->
+  <main #mainContent id="main-content" tabindex="-1">
+    <router-outlet></router-outlet>
+  </main>
 </div>

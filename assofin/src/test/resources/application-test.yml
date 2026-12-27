@@ -1,0 +1,42 @@
+# ==============================================================================
+# TEST PROFILE (used with @ActiveProfiles("test") + TestcontainersConfiguration)
+# Every value below is a test-only fixture, never a real secret. Tests need no .env.
+# ==============================================================================
+spring:
+  # The real connection comes from the Testcontainers @ServiceConnection, which takes precedence.
+  # These values only replace the ${POSTGRES_*} placeholders of application.yml.
+  datasource:
+    url: jdbc:postgresql://replaced-by-testcontainers/test
+    username: test
+    password: test
+  # Same as the datasource: the Redis Testcontainer's @ServiceConnection takes precedence.
+  data:
+    redis:
+      host: replaced-by-testcontainers
+      password: not-used
+  mail:
+    host: localhost
+    port: 1025
+
+application:
+  cors:
+    allowed-origins: http://localhost:4200
+  security:
+    jwt:
+      # Base64 of a 32-byte test-only key
+      secret-key: dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LTMyLWJ5dGVzISE=
+      expiration: 1h
+      # Another 32-byte test-only key: it must differ from secret-key
+      refresh-secret-key: dGVzdC1vbmx5LXJlZnJlc2gtand0LWtleS0zMi1ieSE=
+    # Every test logs in from 127.0.0.1 and shares one Redis: limits high enough never to be reached.
+    # AuthThrottleTest sets its own low limits.
+    auth-throttle:
+      max-failures-per-email: 100000
+      max-failures-per-address: 100000
+      max-requests-per-address: 100000
+  mail:
+    from: no-reply@test.local
+  bootstrap:
+    admin:
+      email: Admin@Test.Local
+      password: test-admin-password

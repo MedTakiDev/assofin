@@ -1,0 +1,13 @@
+# Secret scanning rules: gitleaks' defaults, plus the exceptions below.
+[extend]
+useDefault = true
+
+# Allowed by exact value, not by file, so a real secret pasted into a test file is still reported.
+[[allowlists]]
+description = "Test-only JWT keys, used by application-test.yml and ProductionProfileStartupTest. They protect nothing."
+regexes = [
+  # "test-only-jwt-secret-key-32-bytes!!", the access-token key.
+  '''^dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LTMyLWJ5dGVzISE=$''',
+  # "test-only-refresh-jwt-key-32-by!", the refresh-token key added with AUTH-02.
+  '''^dGVzdC1vbmx5LXJlZnJlc2gtand0LWtleS0zMi1ieSE=$''',
+]
