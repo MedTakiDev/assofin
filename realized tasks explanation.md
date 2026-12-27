@@ -37,8 +37,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [SEC-07](#sec-07-csrf-protection-for-the-cookie-based-sign-in) | B3 | `0ec3be7` | ✅ DONE |
 | [FE-03](#fe-03-one-error-shape-one-place-one-message) | B4 | `da60ed9` | ✅ DONE |
 | [FE-05](#fe-05-a-committed-api-contract-and-types-generated-from-it) | B4 | `225d4fe`, `d380204` | ✅ DONE |
+| [FE-01](#fe-01-no-more-login-loop-one-session-state) | B5 | `929696b` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27); next is stage B5 (FE-01, AUTH-01 silent refresh, FE-04). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) → FE-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -2934,3 +2935,57 @@ Committing from IntelliJ failed with `npx: not found`. An IDE started from the d
 - **The generated file's header** ("auto-generated, do not edit") is missing since the generator became a script; to restore.
 - **Logout answers 200, refresh 204:** an inconsistency, left because changing it changes behaviour.
 - **The permission guard** still builds a permission from a feature name with a cast: FE-04 (stage B5).
+
+---
+
+## FE-01: no more login loop, one session state
+
+> Stage B5 of the plan (section 8), the first step. Done in `929696b` (2026-12-27): 12 files, +362 / −183 lines. One file, `src/testing/auth-fixtures.ts`, was left out of the commit and needs a follow-up commit (see the end).
+
+### The problem
+
+A visitor who isn't signed in opens the app. The guard asks the API who is signed in, gets "nobody" (401), and the app **remembers** that answer. The visitor signs in successfully, and the page navigates to the app. But nothing had updated what the app remembered, so the guard still read "nobody" and sent the visitor back to the login page. Only a full page reload let them in.
+
+### The fix: the state is updated where it changes
+
+| Moment | Before | Now |
+|---|---|---|
+| Sign in | Only the login call; the remembered "nobody" stayed | Login, then load the profile, store it, and only then tell the page. The next navigation sees a signed-in user |
+| "Who is signed in?" (the guards) | A failure was thrown at every guard | Never fails: a 401 means "nobody" and is remembered; a server outage gives "nobody" for now but asks again next time |
+| Two guards at once | Two identical requests | One request, shared |
+| Sign out | The state cleared only if the call succeeded | Cleared whatever happens; the error is still reported |
+| The session ends | Nothing left the signed-in pages | The signed-in shell goes to the login page by itself |
+
+#### 1. "Sign in, then know who"
+
+The login answer only says "Login successful": the tokens are cookies, and the user comes from `GET /users/me`. So login now does both, in order, and finishes only when the user is stored.
+
+#### 2. "An outage is not a sign-out"
+
+If the server is down when the app asks who is signed in, the app shows the error (FE-03) and treats the visitor as not signed in **for now**, without remembering it. When the server is back, the next navigation asks again, and a visitor who was signed in stays signed in.
+
+#### 3. "Leaving follows from the state"
+
+Nothing in the app calls sign-out yet. Rather than make every future caller remember to navigate, the signed-in shell watches the state: as soon as nobody is signed in, after a sign-out or when any call answers 401, it goes to the login page.
+
+#### 4. "Smaller cleanups"
+
+The guards no longer catch errors, since there are none. One of them had comments saying the opposite of its code; they now agree. Its wrong target page is FE-04's. The login page no longer logs the old response, so one `console` call is left in the app.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Front end | Lint, format and contract checks, 85 tests (75 before) and the build pass |
+| The bug itself, through the real router, guard, service and HTTP setup | Anonymous visit → login page → sign in → the app opens, with no extra request |
+| The original bug put back | 3 tests fail, the flow test among them |
+| Every error treated as a sign-out | A test fails |
+| No shared request | A test fails |
+| Sign-out clearing the state only on success | A test fails |
+| The shell not leaving | A test fails |
+
+### Not done
+
+- **A file missing from the commit:** `src/testing/auth-fixtures.ts`, the test data five specs import, was not committed, so front-end CI fails on `929696b`. A follow-up commit adds it.
+- **Not checked in a real browser** against the running back end.
+- **The guards' targets and routes** (`/dashboard`, the sign-in pages unguarded): FE-04.

@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 47 done · 3 partial · 6 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 48 done · 3 partial · 5 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -75,7 +75,7 @@
 | [LOG-01](#log-01) | ✅ DONE (back end) | `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end (steps 9-14) in stage B6. |
 | [TST-01](#tst-01) | ✅ DONE (back end) | `cb61425`: end-to-end `UserJourneyTest` (real server, browser-like cookie jar) and a JaCoCo minimum in `verify` (90 % lines, 75 % branches). 383 tests, 95.9 % / 80.8 % covered. Front end (steps 6, 7) in stage B7. |
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
-| [FE-01](#fe-01) | ⬜ OPEN | Still open. Blocked by FE-09. |
+| [FE-01](#fe-01) | ✅ DONE | `929696b`: `login()` loads the profile before emitting (no more loop); `checkSession()` never errors, remembers only a 401, shares one request; `logout()` clears in `finalize`; `MainLayout` leaves on session end. 85 front-end tests. |
 | [FE-02](#fe-02) | ✅ DONE | `0e3452a`: `strict`, `noUncheckedIndexedAccess`, `strictTemplates`, `strictStandalone`, extended diagnostics as errors; no `any` left; `ApiProblem.requestId`. The code was already strict-clean; probes confirmed each flag. |
 | [FE-03](#fe-03) | ✅ DONE | `da60ed9`: `errorInterceptor` rethrows an `ApiProblem` for every failure; toasts only for 0, 401 (when signed in), 403, 408, 429, 5xx; `SKIP_GLOBAL_ERROR` (login); one inline login message; texts keyed by code. 71 front-end tests. i18n of the texts in FE-07. |
 | [FE-04](#fe-04) | ⬜ OPEN | Still open. |
@@ -2163,7 +2163,20 @@ Perform a hygiene-only pass across backend and frontend (no behavior change):
 <a id="fe-01"></a>
 ### FE-01 🔴 Login loop after successful login
 
-> **⬜ OPEN** · Still open. Blocked by FE-09.
+> **✅ DONE** (2026-12-27) · Commit `929696b` (12 files, +362 / −183). Explained in `realized tasks explanation.md`. First step of stage B5. ⚠️ `src/testing/auth-fixtures.ts` was left out of that commit while five of its specs import it, so front-end CI fails on `929696b` until a follow-up commit adds it.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. `login()` | ✅ `login → switchMap(getSession) → tap(setUser)`: emits the profile only once it is stored, so the guard lets `navigateByUrl('/')` through. Returns `Observable<AuthUserProfileDto>`; the login page's `console.log(data.message)` went with the old response |
+> | 2. `checkSession()` | ✅ In-flight request shared (`shareReplay`, reset in `finalize`). Never errors: **401** → `clearSession()`, `null`, remembered; **any other failure** (5xx, network) → `null` but **not** remembered (`isInitialized` stays false), so the next navigation asks again instead of treating an outage as a sign-out (errorInterceptor has shown the toast). The guards' `catchError` removed; `reverseAuthGuard`'s inverted comments rewritten (its `/dashboard` target and missing route stay for [FE-04](#fe-04)) |
+> | 3. `logout()` | ✅ `finalize(() => clearSession())`: cleared on success and on failure, the error still reaches the caller. Nothing calls `logout()` yet, so navigation is "a dedicated effect": `MainLayout` goes to `/auth` as soon as `isInitialized && !isAuthenticated`, which also covers a 401 on any call (FE-03 clears the session) |
+> | 4. `signup()` | ➖ Obsolete: signup removed |
+> | 5. App initializer | ➖ Optional, not done: the guards resolve the session on the first navigation, and the shared request avoids duplicates |
+> | 6. Tests | ✅ `sign-in-flow.spec.ts`: the bug through the real router, `authGuard`, `AuthService` and interceptors (anonymous `/` → 401 → `/auth` → login → `/` opens, no extra request). `auth.service.spec.ts` (8): login order, refused login, shared request, 401 remembered, 5xx retried, logout on success and failure. Both guards, `MainLayout` (leaves on session end), login page (profile loaded before navigating). Shared data in `src/testing/auth-fixtures.ts` |
+>
+> **Verified:** front end lint, format check, `check:api`, **85 tests** (75 before), build. **Mutations,** each reverted: login without loading the profile (the original loop) → 3 tests fail, the flow test among them; every error remembered as signed out → 1; no shared request → 1; logout clearing only on success → 1; `MainLayout` not leaving → 1. Not checked in a browser against the running back end.
+>
+> **Also:** one `console.*` call left (`main.ts`, B6); front-end README updated.
 
 **Correction:** step 4 no longer applies (signup removed). Also add: `logout()` doesn't clear `isInitialized` or handle failure. Step 2's "map errors to `of(null)`" also lets you delete the `catchError` from `authGuard` and `reverseAuthGuard`.
 
@@ -2936,7 +2949,7 @@ release rolls back by itself.
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
 | B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, ~~[FE-05](#fe-05)~~ ✅. **Stage B4 complete (2026-12-27)** |
-| B5 | Authentication state | [FE-01](#fe-01), [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
+| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, [AUTH-01](#auth-01) (silent refresh), [FE-04](#fe-04) |
 | B6 | Application shell | [FE-07](#fe-07), [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
 | B7 | Tested | [TST-01](#tst-01) (front end), the front-end image from [OPS-01](#ops-01) |
 
