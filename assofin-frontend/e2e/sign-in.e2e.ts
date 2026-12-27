@@ -1,5 +1,16 @@
 import { expect, test } from './fixtures';
+import type { Cookie } from '@playwright/test';
 import { ADMIN, signIn, signInAsAdmin } from './admin';
+
+/**
+ * The session cookies under the back end's names in any profile: `access_token` and
+ * `refresh_token` in development, `__Host-access_token` and `__Secure-refresh_token` in
+ * production. A check for the exact development name would always pass "no session cookie"
+ * against production.
+ */
+function sessionCookie(cookies: Cookie[], name: 'access_token' | 'refresh_token') {
+  return cookies.find((c) => c.name === name || c.name.endsWith(`-${name}`));
+}
 
 /**
  * TST-01 step 7: the sign-in journey, in a real browser, against the real API. Each test starts
@@ -16,9 +27,7 @@ test.describe('signing in and out', () => {
       'Invalid email or password. Please try again.',
     );
     await expect(page).toHaveURL(/\/auth/);
-    expect(await page.context().cookies()).not.toContainEqual(
-      expect.objectContaining({ name: 'access_token' }),
-    );
+    expect(sessionCookie(await page.context().cookies(), 'access_token')).toBeUndefined();
   });
 
   test('the admin signs in: the shell, the title, HttpOnly cookies, nothing in storage', async ({
@@ -40,8 +49,8 @@ test.describe('signing in and out', () => {
     // AUTH-02: the session lives in HttpOnly cookies only. JavaScript can't read them, and
     // nothing about the session is kept where JavaScript can.
     const cookies = await page.context().cookies();
-    for (const name of ['access_token', 'refresh_token']) {
-      expect(cookies.find((c) => c.name === name)).toMatchObject({
+    for (const name of ['access_token', 'refresh_token'] as const) {
+      expect(sessionCookie(cookies, name)).toMatchObject({
         httpOnly: true,
         sameSite: 'Strict',
       });
@@ -72,7 +81,7 @@ test.describe('signing in and out', () => {
 
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/auth/);
-    expect((await page.context().cookies()).map((c) => c.name)).not.toContain('access_token');
+    expect(sessionCookie(await page.context().cookies(), 'access_token')).toBeUndefined();
 
     // The session is over on the server too: the home page sends back to sign-in.
     await page.goto('/');
