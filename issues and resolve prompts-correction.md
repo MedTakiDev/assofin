@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 53 done · 0 partial · 3 open · 2 obsolete · 1 deferred (updated 2026-12-27: step 1.6 done in `a98f89e`, `POST /users` with no escalation, so stage C1 is complete and only step 1.7 is left of Phase 1; OPS-01 front end done, so OPS-01 is fully done and stage B complete; SEC-02 and HYG-01 checked against the commits and found complete, partial → done; TST-01 front end done, so TST-01 is fully done, stage B7 started; LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 53 done · 1 partial · 2 open · 2 obsolete · 1 deferred (updated 2026-12-27: step 1.7 verified on the real `prod` image and `b223d1f` (e2e cookie checks) pushed, partial until the pull request to `main` is opened and merged; step 1.6 done in `a98f89e`, `POST /users` with no escalation, so stage C1 is complete and only step 1.7 is left of Phase 1; OPS-01 front end done, so OPS-01 is fully done and stage B complete; SEC-02 and HYG-01 checked against the commits and found complete, partial → done; TST-01 front end done, so TST-01 is fully done, stage B7 started; LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -36,7 +36,7 @@
 | [1.4](#phase-1-4) | ✅ DONE | Removed in `2a5921c`, `6bd7b1e`, `e2c3212`, `70fc7f8`. **But `70fc7f8` broke the frontend build, see FE-09.** |
 | [1.5](#phase-1-5) | ✅ DONE | Commits `e6c0248`, `641e42a`, `932eda5`, `6f5d1ae`, `a5c3b50`, with Testcontainers tests. |
 | [1.6](#phase-1-6) | ✅ DONE | Postponed to stage C. **Never built.** No endpoint creates users, so only the bootstrap admin can exist. **Update 2026-12-27:** built in `a98f89e` (stage C1): `POST /users` with `user:create`, 201 with a `User` DTO, 400/403/404/409; the role may only grant permissions the caller holds; no `Location` (no `GET /users/{id}`). 416 back-end tests. |
-| [1.7](#phase-1-7) | ⬜ OPEN | Postponed to stage C, the last step of the whole plan. |
+| [1.7](#phase-1-7) | 🟡 PARTIAL | Postponed to stage C, the last step of the whole plan. **Update 2026-12-27:** every definition-of-done item checked on the real `prod` image with an empty database (see the sticker); `b223d1f` fixes the e2e cookie checks for production names. **Left:** open the pull request (description ready) and merge it with a merge commit. |
 | [SEC-01](#sec-01) | ✅ DONE | Self-registration removed in Phase 1. |
 | [SEC-02](#sec-02) | ✅ DONE | Credential prints removed in `97ed947`. Back end finished by LOG-01 (`1687c1b`: no prints left, and the build forbids them). The front end's `console.*` calls remain (LOG-01 front end, stage B6). **Update 2026-12-27:** finished by LOG-01 front end (`5d44610`): `console` only in the console sink and the failed-start line of `main.ts`, and ESLint refuses any other. |
 | [SEC-03](#sec-03) | ✅ DONE | Commits `bfadae2`, `a997a15`, `03a69ad`, with `GlobalExceptionHandlerTest` (15 tests). |
@@ -517,19 +517,42 @@ Commit message: "add admin-only create user endpoint".
 <a id="phase-1-7"></a>
 ### 1.7 Verify and open the Phase 1 pull request
 
-> **⬜ OPEN · POSTPONED to stage C** · The last step of the whole plan. See [section 8](#8-current-plan-back-end-first-feature-freeze).
+> **🟡 PARTIAL** (2026-12-27, stage C2; open until then) · The last step of the whole plan. See [section 8](#8-current-plan-back-end-first-feature-freeze).
+> **Before (kept for the record):** ⬜ OPEN · POSTPONED to stage C.
+>
+> **Verified, PR not yet opened.** Checked on `9e9ed3b` plus the e2e fix, committed as `b223d1f` (1 file, +15 / −6) and pushed. The branch is **119 commits ahead of `main`, 0 behind, and merges cleanly** (`git merge-tree`). Opening the PR is left to the owner (`gh` logged out; outward-facing). Explained in `realized tasks explanation.md`.
+>
+> **How:** the back end's image under **`prod`** (not `dev` as in CI's e2e job), throwaway containers on a private network (Postgres, then Redis, then the front end's image; all removed, secrets deleted), random secrets, `MAIL_HOST` unreachable on purpose. A script played the browser (cookies kept, CSRF header copied).
+>
+> | Definition of done | Result |
+> |---|---|
+> | Empty database + only Postgres → starts, "Bootstrap admin created", no Redis needed | ✅ Migrations V1–V3, 8 permissions, ADMIN and USER, the admin. The log line is now the audit event `BOOTSTRAP_ADMIN_CREATED` (masked email, LOG-01). Readiness 200, health 503 (Redis and mail DOWN, by design). **Outdated item:** Redis came back with AUTH-01; the check today is that it starts and signs in without Redis: ✅, with the access cookie only, and refresh → 401. Starting Redis afterwards: both cookies, refresh 204, **without restarting the API** |
+> | Register and activation gone; `/auth/**` not blanket `permitAll` | ✅ `POST /auth/register`, `GET /auth/activate-account`, `POST /ldap/login` → 401 `AUTHENTICATION_REQUIRED` |
+> | Admin login; `GET /role` → 200; `POST /users` → 201 | ✅ 200 (cookies `__Host-access_token`, `__Secure-refresh_token`, no JWT in the body); **`GET /roles`** (renamed in ARC-02) 200; `POST /users` 201, the same email in capitals 409 |
+> | A user created by the admin logs in and gets 403 on admin endpoints | ✅ 200, profile with role USER; 403 `ACCESS_DENIED` on `POST /users`, `GET /roles`, `POST /roles` |
+> | No password or token in logs | ✅ In the run without Redis: the two passwords and the 9 cookie values the server sent (access tokens and CSRF tokens): none in the log; nor the member's email. **Gap:** the run with Redis (refresh tokens) was not scanned, and no test checks the log for a refresh token's value (`RefreshTokenFlowTest` checks only the response body). Worth one assertion in `LoggingFlowTest`. The word "password" appears only in Spring's startup notice and the mail health check's stack trace. Audit trail: `BOOTSTRAP_ADMIN_CREATED`, `LOGIN_SUCCESS`, `USER_CREATED`, `LOGIN_SUCCESS`, `ACCESS_DENIED` ×3 |
+> | `./mvnw verify` and `npm run build` pass | ✅ `clean verify`: 416 tests; front end: lint, format, `check:api`, 209 tests with the gate, build (the known bundle warning, 575 kB vs 500 kB) |
+> | Statuses: SEC-01, BUG-02 done; BUG-07, ARC-03 obsolete | ✅ Already so in the status table |
+> | Added: `npm run build` ([FE-09](#fe-09)), `/ldap/**` gone ([SEC-05](#sec-05)) | ✅ Both, see above |
+>
+> **Also run:** the six Playwright tests through the front end's image, in front of the `prod` back end, then of a `dev` one: 6 passed each time.
+>
+> **Found and fixed (`b223d1f`):** the e2e tests found the session cookies by their development names. Against `prod` the positive check failed, and the two "no session cookie" checks would have passed whatever the cookies were. `sessionCookie()` matches `access_token` and `__Host-access_token` alike.
+>
+> **Pull request (to open):** title "Phase 1: closed registration, bootstrapped admin, admin-provisioned accounts"; the description covers Phase 1, the rest of the branch (stages A–C), the checks above and deployment notes. **Merge with a merge commit**, not squash or rebase: this file and the realized tasks quote the branch's commits by hash. Dependabot and the CI on `main` start after the merge. The prompt's PR body below names only SEC-01 and BUG-02; it predates stages A–C.
 
 **Correction:** add these to the definition of done: `npm run build` passes ([FE-09](#fe-09)) and `/ldap/**` is gone ([SEC-05](#sec-05)). `POST /auth/register` now returns 401 for anonymous callers, because `anyRequest().authenticated()` runs first.
 
 
 **Definition of done:**
-- [ ] Empty database + only Postgres running → the app starts, logs "Bootstrap admin created", and no Redis is needed.
-- [ ] `POST /auth/register` and `GET /auth/activate-account` no longer exist; `/auth/**` is not blanket `permitAll`.
-- [ ] Admin login works; `GET /role` → 200; `POST /users` → 201.
-- [ ] A user created by the admin can log in and is refused (403) on admin endpoints.
-- [ ] No password or token appears in logs.
-- [ ] `./mvnw verify` and `npm run build` pass; the new tests are green.
-- [ ] Issue statuses updated in this file: [SEC-01](#sec-01) and [BUG-02](#bug-02) resolved; [BUG-07](#bug-07) and [ARC-03](#arc-03) obsolete.
+- [x] Empty database + only Postgres running → the app starts, logs "Bootstrap admin created", and no Redis is needed. *(2026-12-27: as `BOOTSTRAP_ADMIN_CREATED`; Redis is back since AUTH-01, sign-in works without it)*
+- [x] `POST /auth/register` and `GET /auth/activate-account` no longer exist; `/auth/**` is not blanket `permitAll`.
+- [x] Admin login works; `GET /role` → 200; `POST /users` → 201. *(`GET /roles` since ARC-02)*
+- [x] A user created by the admin can log in and is refused (403) on admin endpoints.
+- [x] No password or token appears in logs.
+- [x] `./mvnw verify` and `npm run build` pass; the new tests are green.
+- [x] Issue statuses updated in this file: [SEC-01](#sec-01) and [BUG-02](#bug-02) resolved; [BUG-07](#bug-07) and [ARC-03](#arc-03) obsolete.
+- [ ] *(added)* The pull request to `main` is opened, CI is green on it, and it is merged with a merge commit.
 
 ```
 git push -u origin admin-bootstrap-user-provisioning
@@ -3068,7 +3091,7 @@ release rolls back by itself.
 | Step | Goal | Issues |
 |---|---|---|
 | C1 | Create accounts, built on the final architecture | ~~[step 1.6](#phase-1-6)~~ ✅ (`a98f89e`). **Stage C1 complete (2026-12-27)** |
-| C2 | Merge to `main` | [step 1.7](#phase-1-7) |
+| C2 | Merge to `main` | [step 1.7](#phase-1-7) 🟡: verified 2026-12-27 (`b223d1f`), the pull request still to open and merge |
 
 ### Stage D: delivery
 

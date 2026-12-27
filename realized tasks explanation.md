@@ -46,8 +46,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [OPS-01 front end](#ops-01-front-end-the-front-ends-docker-image) | B7 | `fd0681c` | ✅ DONE |
 | [Aligning the review file](#aligning-the-review-file-with-the-commits) | — | (docs) | SEC-02 and HYG-01 closed, stale notes updated |
 | [Step 1.6](#step-16-the-administrator-creates-accounts) | C1 | `a98f89e` | ✅ DONE |
+| [Step 1.7](#step-17-phase-1-checked-on-the-real-application) | C2 | `b223d1f` | 🟡 verified; pull request to open |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. Then the front-end image (OPS-01) ✅: **stage B7, and with it stage B, is complete** (2026-12-27). Next: stage C, creating accounts (step 1.6). Step 1.6 ✅: **stage C1 is complete** (2026-12-27). Next: C2, verifying Phase 1 and opening its pull request to `main` (step 1.7). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. Then the front-end image (OPS-01) ✅: **stage B7, and with it stage B, is complete** (2026-12-27). Next: stage C, creating accounts (step 1.6). Step 1.6 ✅: **stage C1 is complete** (2026-12-27). Next: C2, verifying Phase 1 and opening its pull request to `main` (step 1.7). Step 1.7 🟡: Phase 1 is verified on the real application (2026-12-27); the pull request is still to open and merge. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -3442,3 +3443,43 @@ The browser-like journey test now has its second half: the administrator creates
 
 - **No screen** to create accounts: the feature freeze holds until Phase 1 is merged. A browser test of a member signing in comes with that screen.
 - **Changing or removing accounts** (`user:update`, `user:delete`) is not part of Phase 1.
+
+---
+
+## Step 1.7: Phase 1, checked on the real application
+
+> Stage C2 of the plan (section 8), the last step. The checks ran on 2026-12-27; the one fix they needed is `b223d1f` (1 file, +15 / −6). **Not finished yet:** the pull request to `main` is still to open and merge.
+
+### The problem
+
+The tests prove each piece. Before merging months of work into `main`, Phase 1's own promise had to be checked once on the application as it will run: the production image, an empty database, a real browser. Tests run with test settings; a production setting can break what every test passes.
+
+### What was checked
+
+The back end's production image, on an empty database, in throwaway containers (removed afterwards, with their random secrets):
+
+| Phase 1 promised | Seen |
+|---|---|
+| It starts on an empty database and creates the administrator | Yes: the tables, the permissions, the two roles and the admin, in one start |
+| It runs without Redis | Yes: people can sign in; their session just can't be renewed. Once Redis started, renewal worked, without restarting anything |
+| Nobody can register any more | The old sign-up, activation and LDAP addresses all answer "sign in first" |
+| The administrator creates accounts | Yes, and the same email in capitals is refused |
+| A new member can't do administration | Signs in, sees their profile, refused account creation and the roles |
+| Secrets never reach the logs | In the run without Redis: the passwords, the 9 cookie values, the member's email, none in the log. The run with Redis, which had refresh tokens, wasn't scanned, and no test checks the log for them yet |
+| The builds pass | 416 back-end tests, 209 front-end tests, both builds |
+
+The six browser tests then ran through the front end's image, against this production back end and then a development one.
+
+### Found and fixed
+
+The browser tests looked for the session cookies by their development names. In production they're called `__Host-access_token` and `__Secure-refresh_token`, so one test failed. Two checks were worse: they assert that no session cookie is left after signing out, so against production they would have passed however many cookies were left. The tests now recognise both names (`b223d1f`), and all six pass against both profiles.
+
+### The pull request
+
+The branch is 119 commits ahead of `main`, nothing behind, and merges without conflicts. The description is written: Phase 1, the rest of the branch, these checks, notes for deploying. One instruction matters: **merge it with a merge commit**. A squash or rebase gives every commit a new hash, and the review file and this file quote about a hundred of them.
+
+### Left
+
+- **Open the pull request**, check its CI, merge it with a merge commit. Then step 1.7 is done, and so is stage C.
+- **A small gap:** no test checks that a refresh token's value stays out of the log; one assertion in the logging test would close it.
+- **Stage D:** publishing the images (OPS-03) and deploying them (OPS-04).
