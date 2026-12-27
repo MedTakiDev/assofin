@@ -1,0 +1,17 @@
+# Only what the build needs. .env above all: the image gets its NG_APP_* values as build
+# arguments, never from a developer's file.
+.env
+.env.*
+!.env.example
+node_modules
+dist
+coverage
+test-results
+playwright-report
+.angular
+.husky
+.idea
+.vscode
+*.log
+Dockerfile
+.dockerignore

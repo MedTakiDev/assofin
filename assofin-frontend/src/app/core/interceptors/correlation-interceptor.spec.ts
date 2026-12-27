@@ -8,6 +8,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { TEST_APP_CONFIG } from '../../../testing/test-providers';
 import { provideTestI18n } from '../../../testing/i18n';
 import { provideApiHttpClient } from './api-interceptors';
+import { SESSION_REFRESH_SETTLE_MS } from './session-refresh-interceptor';
 
 /** LOG-01: every API call carries an X-Request-Id, through the app's real HTTP setup. */
 describe('correlationInterceptor', () => {
@@ -22,6 +23,9 @@ describe('correlationInterceptor', () => {
         provideApiHttpClient(),
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: TEST_APP_CONFIG },
+        // The retry follows the refresh at once: no real wait, which a busy machine could stretch
+        // past vi.waitFor's limit (it did once, in a full run).
+        { provide: SESSION_REFRESH_SETTLE_MS, useValue: 0 },
         { provide: NotificationService, useValue: { show: vi.fn() } },
         provideTestI18n(),
         {

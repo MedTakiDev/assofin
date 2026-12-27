@@ -110,10 +110,11 @@ jobs:
           scan source --config /repo/assofin-frontend/osv-scanner.toml -L /repo/assofin-frontend/package-lock.json
 
   # TST-01: the sign-in journey in a real browser, against the real back end with PostgreSQL and
-  # Redis. Every secret is generated here, for this run only, and masked in the log: nothing
-  # needs to be stored in the repository or in GitHub's secrets.
+  # Redis, through the front end's Docker image (OPS-01): the production build behind nginx, its
+  # headers and its /api proxy. Every secret is generated here, for this run only, and masked in
+  # the log: nothing needs to be stored in the repository or in GitHub's secrets.
   e2e:
-    name: End-to-end tests
+    name: Docker image and end-to-end tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -211,8 +212,34 @@ jobs:
           tail -n 100 "$RUNNER_TEMP/backend.log"
           exit 1
 
-      - name: Run the end-to-end tests
+      # Built, not published (OPS-03 publishes). Fails if the image would run as root.
+      - name: Build the front end's image
+        run: |
+          docker build -t assofin-frontend:ci .
+          user="$(docker image inspect --format '{{.Config.User}}' assofin-frontend:ci)"
+          echo "Image user: ${user:-root}"
+          case "$user" in ""|0|0:*|root|root:*) echo "The image must not run as root"; exit 1 ;; esac
+
+      # The back end runs on the runner itself; the container reaches it through the host gateway.
+      - name: Start the front end's image
+        run: |
+          docker run -d --name frontend --add-host=host.docker.internal:host-gateway \
+            -p 127.0.0.1:4200:8080 -e API_UPSTREAM=http://host.docker.internal:8080 assofin-frontend:ci
+          for i in $(seq 1 30); do
+            [ "$(docker inspect --format '{{.State.Health.Status}}' frontend)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs frontend
+          exit 1
+
+      - name: Run the end-to-end tests against the image
+        env:
+          E2E_BASE_URL: http://localhost:4200
         run: E2E_ADMIN_EMAIL="$ADMIN_EMAIL" E2E_ADMIN_PASSWORD="$ADMIN_PASSWORD" npm run e2e
+
+      - name: Show the front end's log of a failed run
+        if: failure()
+        run: docker logs frontend || true
 
       - name: Keep the report, traces and back-end log of a failed run
         if: failure()

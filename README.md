@@ -136,6 +136,16 @@ docker run -d --name assofin -p 8080:8080 --env-file prod.env assofin-backend
 - **Stopping:** on SIGTERM the API stops taking requests and lets those in progress finish, for at most 20 seconds. Give it longer than that: `docker stop -t 30` (Docker's default is 10 s).
 - **Database pool:** 10 connections per instance by default, and a request waits at most 5 s for one. With several instances, check that their total stays under PostgreSQL's `max_connections`.
 
+## Deploy the front end
+
+```bash
+cd assofin-frontend
+docker build -t assofin-frontend .
+docker run -d --name assofin-web -p 8080:8080 -e API_UPSTREAM=http://assofin:8080 assofin-frontend
+```
+
+The image serves the app with nginx and forwards `/api/` to the back end, so the browser sees one origin, as the CSRF protection requires. Put the HTTPS proxy in front of this container only; the back end's port 8080 then needs no outside access. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` on the back end (see above): nginx passes on the browser's address, host and scheme. Build arguments, headers and caching: `assofin-frontend/README.md`, "Docker image".
+
 ## Add a feature
 
 Take `role/` as the model:

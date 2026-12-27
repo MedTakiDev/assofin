@@ -43,7 +43,7 @@ The values are checked when the app loads: a wrong one (`localhost:8080` without
 | `npm run generate:api`                    | Validate the API contract and regenerate the TypeScript types from it                               |
 | `npm run check:api`                       | Validate the contract; fail if the committed types are out of date (CI)                             |
 
-**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, `check:api`, lint, the formatting check, `test:ci` and the build, a scan of `package-lock.json` for known vulnerabilities, and the end-to-end tests against a back end built from the same commit. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
+**On every push,** GitHub Actions runs the same checks (`.github/workflows/frontend-ci.yml`): `npm ci`, `check:api`, lint, the formatting check, `test:ci` and the build, a scan of `package-lock.json` for known vulnerabilities, and the end-to-end tests against the front end's Docker image and a back end built from the same commit. Accepted findings live in `osv-scanner.toml`, each with a reason and an expiry date.
 
 **Before each commit,** a git hook (husky and lint-staged) runs ESLint and Prettier on the staged front-end files and fixes what it can. `npm ci` and `npm install` install it, through the `prepare` script. To skip it once: `git commit --no-verify`. **From an IDE** (IntelliJ, VS Code started from the desktop): those don't read `~/.bashrc`, so the hook loads nvm's default Node itself. With another Node manager, make Node visible to the IDE (e.g. load it in `~/.profile` and log in again, or start the IDE from a terminal).
 
@@ -64,9 +64,27 @@ They sign in as the back end's bootstrap admin, so they need a running back end 
    E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... npm run e2e
    ```
 
-Playwright starts `npm start` itself, or reuses one already running. `E2E_BASE_URL` and `E2E_API_HEALTH_URL` change where it looks (defaults: `http://localhost:4200` and the back end's readiness check on port 8081). A failed test keeps a screenshot and a trace in `test-results/e2e/`: `npx playwright show-trace <file>`.
+Playwright starts `npm start` itself, or reuses one already running. With `E2E_BASE_URL` set, it starts nothing and tests what runs there, the Docker image for instance (CI does that). `E2E_API_HEALTH_URL` changes where it checks the back end (defaults: `http://localhost:4200` and the back end's readiness check on port 8081). A failed test keeps a screenshot and a trace in `test-results/e2e/`: `npx playwright show-trace <file>`.
 
-On CI, the `e2e` job starts PostgreSQL and Redis, builds and starts the back end, and generates every secret for that run only: none is stored anywhere.
+On CI, the `e2e` job starts PostgreSQL and Redis, builds and starts the back end, builds and starts the front end's image, and generates every secret for that run only: none is stored anywhere. Every test also fails if the page reports a Content Security Policy violation or an uncaught error (`e2e/fixtures.ts`).
+
+## Docker image
+
+`Dockerfile` builds the app with Node and serves it with nginx (unprivileged, uid 101, port 8080), both images pinned by digest. CI builds it on every push and runs the end-to-end tests against it.
+
+```bash
+docker build -t assofin-frontend --build-arg NG_APP_LOG_LEVEL=error .
+docker run -d -p 8080:8080 -e API_UPSTREAM=http://backend:8080 assofin-frontend
+```
+
+- **Build arguments:** the `NG_APP_*` variables of the table above. They are written into the JavaScript, so a different value means a different image, and they must never hold a secret. `.env` is never copied into the image.
+- **`API_UPSTREAM`** (when the container starts): the back end's origin as the container reaches it, without a path. The container refuses to start without it, or with a path.
+- **What nginx does:**
+  - `/api/` goes to the back end, with the browser's host (port included), address and scheme. Without the port, the back end would treat every POST as cross-origin and refuse it.
+  - Any other path is a file of the build, or `index.html`, so direct links work.
+  - `/healthz` answers 200 for the container's healthcheck, whatever the state of the back end.
+- **Caching:** files with a content hash in their name (`main-…js`, `chunk-…js`, `styles-…css`) are cached for a year; everything else, `index.html` and the translations included, is revalidated on each use, so a release shows at once. Text files are gzipped.
+- **Security headers** (`nginx/security-headers.conf`): a Content Security Policy (scripts from this origin only; styles also inline, as Angular and PrimeNG insert them), `nosniff`, no framing, `Referrer-Policy: same-origin`, a Permissions-Policy and `Cross-Origin-Opener-Policy`. **HSTS is not set here:** the HTTPS proxy in front should send it. The end-to-end tests fail on any CSP violation, so a header that blocks part of the app shows up in CI. Critical-CSS inlining is off (`angular.json`): it needs an inline script, which the CSP refuses.
 
 ## Structure
 
