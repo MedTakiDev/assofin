@@ -1,2 +1,2 @@
-<h1>Welcome, {{ name() }}</h1>
-<p>You are signed in.</p>
+<h1>{{ 'home.welcome' | transloco: { name: name() } }}</h1>
+<p>{{ 'home.signedIn' | transloco }}</p>

@@ -1,17 +1,18 @@
 <form (ngSubmit)="signIn($event)" [formGroup]="loginForm">
   <div class="form-header">
-    <h4>Your logo</h4>
-    <h3>Login</h3>
+    <h4>{{ 'app.name' | transloco }}</h4>
+    <h3>{{ 'login.title' | transloco }}</h3>
   </div>
 
   <div class="form-fields-container">
-    <label for="email">Email</label>
+    <label for="email">{{ 'login.email' | transloco }}</label>
     <p-iconfield>
       <input
+        [placeholder]="'login.emailPlaceholder' | transloco"
+        autocomplete="username"
         formControlName="email"
         id="email"
         pInputText
-        placeholder="username@gmail.com"
         type="email"
         variant="filled"
       />
@@ -22,34 +23,43 @@
   </div>
 
   <div class="form-fields-container">
-    <label for="password">Password</label>
+    <label for="password">{{ 'login.password' | transloco }}</label>
     <p-iconfield>
       <input
+        [placeholder]="'login.passwordPlaceholder' | transloco"
         [type]="mask() ? 'password' : 'text'"
+        autocomplete="current-password"
         formControlName="password"
         id="password"
         pInputPassword
-        placeholder="Password"
       />
 
-      <p-inputicon (click)="toggleMask()" style="cursor: pointer">
-        @if (mask()) {
-          <svg data-p-icon="eye"></svg>
-        } @else {
-          <svg data-p-icon="eye-slash"></svg>
-        }
+      <!-- A button, so the keyboard reaches it and screen readers say what it does. -->
+      <p-inputicon>
+        <button
+          (click)="toggleMask()"
+          [attr.aria-label]="(mask() ? 'login.showPassword' : 'login.hidePassword') | transloco"
+          [attr.aria-pressed]="!mask()"
+          class="mask-toggle"
+          type="button"
+        >
+          @if (mask()) {
+            <svg data-p-icon="eye"></svg>
+          } @else {
+            <svg data-p-icon="eye-slash"></svg>
+          }
+        </button>
       </p-inputicon>
     </p-iconfield>
-    <a href="#">or forget password</a>
   </div>
 
   <div class="form-fields-container">
     <button [disabled]="loginForm.invalid" class="large-form-button" pButton type="submit">
-      Sign In
+      {{ 'login.submit' | transloco }}
     </button>
   </div>
 
   <div class="Oauth2">
-    <span>Don’t have an account yet? Contact your association administrators</span>
+    <span>{{ 'login.noAccount' | transloco }}</span>
   </div>
 </form>

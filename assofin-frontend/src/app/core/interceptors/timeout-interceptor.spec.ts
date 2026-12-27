@@ -7,6 +7,7 @@ import { APP_CONFIG } from '@core/config/app.config';
 import { NotificationService } from '@core/services/notification.service';
 import { provideApiHttpClient } from './api-interceptors';
 import { REQUEST_TIMEOUT } from './timeout-interceptor';
+import { provideTestI18n } from '../../../testing/i18n';
 
 describe('timeoutInterceptor (FE-06)', () => {
   const TIMEOUT_MS = 30;
@@ -26,6 +27,7 @@ describe('timeoutInterceptor (FE-06)', () => {
           useValue: { apiUrl: '/api/v1', timeout: TIMEOUT_MS, primeNgKey: '' },
         },
         { provide: NotificationService, useValue: { show } },
+        provideTestI18n(),
         { provide: AuthService, useValue: { clearSession: vi.fn(), isAuthenticated: () => false } },
       ],
     });

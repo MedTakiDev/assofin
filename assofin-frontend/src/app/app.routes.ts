@@ -3,7 +3,8 @@ import { authGuard } from '@core/guards/auth-guard';
 import { guestGuard } from '@core/guards/guest-guard';
 
 /**
- * The app's pages (FE-04). Fixed paths are in APP_PATHS (core/routing/app-paths.ts); a feature
+ * The app's pages (FE-04). A route's `title` is a translation key (TranslatedTitleStrategy, FE-07).
+ * Fixed paths are in APP_PATHS (core/routing/app-paths.ts); a feature
  * adds its own routes file under MainLayout's children.
  *
  * A page that needs permissions:
@@ -34,11 +35,13 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
+        title: 'titles.home',
         loadComponent: () =>
           import('./features/home/pages/home-page/home-page').then((m) => m.HomePage),
       },
       {
         path: '403',
+        title: 'titles.forbidden',
         loadComponent: () =>
           import('./features/errors/pages/forbidden-page/forbidden-page').then(
             (m) => m.ForbiddenPage,
@@ -50,6 +53,7 @@ export const routes: Routes = [
       // first, so the list of pages isn't revealed to them.
       {
         path: '**',
+        title: 'titles.notFound',
         loadComponent: () =>
           import('./features/errors/pages/not-found-page/not-found-page').then(
             (m) => m.NotFoundPage,

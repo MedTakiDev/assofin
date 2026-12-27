@@ -11,6 +11,7 @@ import { APP_CONFIG } from '@core/config/app.config';
 import { ApiService } from '@core/services/api.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TEST_APP_CONFIG } from '../../../testing/test-providers';
+import { provideTestI18n } from '../../../testing/i18n';
 import { ADMIN_PROFILE, problemBody } from '../../../testing/auth-fixtures';
 import { provideApiHttpClient, XSRF_COOKIE, XSRF_HEADER } from './api-interceptors';
 import { SESSION_REFRESH_SETTLE_MS } from './session-refresh-interceptor';
@@ -51,6 +52,7 @@ describe('sessionRefreshInterceptor (AUTH-01)', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: APP_CONFIG, useValue: TEST_APP_CONFIG },
+        provideTestI18n(),
         { provide: NotificationService, useValue: { show } },
         { provide: SESSION_REFRESH_SETTLE_MS, useValue: 0 },
       ],

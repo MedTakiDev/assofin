@@ -11,7 +11,7 @@ export const messageSeverity = {
   contrast: 'contrast',
 } as const;
 
-@Injectable({ providedIn: 'root' }) // 🟢 Corrected from @Service()
+@Injectable({ providedIn: 'root' })
 export class NotificationService {
   private readonly messageService = inject(MessageService);
 

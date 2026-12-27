@@ -1,0 +1,65 @@
+{
+  "app": {
+    "name": "Assofin"
+  },
+  "language": {
+    "label": "Langue",
+    "en": "English",
+    "fr": "Français",
+    "ar": "العربية"
+  },
+  "titles": {
+    "signIn": "Connexion",
+    "home": "Accueil",
+    "forbidden": "Accès refusé",
+    "notFound": "Page introuvable"
+  },
+  "errors": {
+    "BAD_CREDENTIALS": "Adresse e-mail ou mot de passe incorrect. Veuillez réessayer.",
+    "AUTHENTICATION_REQUIRED": "Votre session a expiré. Veuillez vous reconnecter.",
+    "SESSION_EXPIRED": "Votre session a expiré. Veuillez vous reconnecter.",
+    "ACCESS_DENIED": "Vous n'avez pas l'autorisation de faire cela.",
+    "CSRF_TOKEN_INVALID": "Cette page n'est plus à jour. Rechargez-la et réessayez.",
+    "TOO_MANY_ATTEMPTS": "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
+    "REQUEST_TIMEOUT": "Le serveur a mis trop de temps à répondre. Veuillez réessayer.",
+    "NETWORK_ERROR": "Impossible de joindre le serveur. Vérifiez votre connexion Internet.",
+    "tooManyAttemptsOneMinute": "Trop de tentatives. Patientez une minute, puis réessayez.",
+    "tooManyAttemptsMinutes": "Trop de tentatives. Patientez {{minutes}} minutes, puis réessayez.",
+    "generic": "Une erreur s'est produite. Veuillez réessayer.",
+    "server": "Une erreur s'est produite de notre côté. Veuillez réessayer plus tard.",
+    "reference": "Référence : {{id}}"
+  },
+  "login": {
+    "title": "Connexion",
+    "email": "Adresse e-mail",
+    "emailPlaceholder": "nom@exemple.org",
+    "password": "Mot de passe",
+    "passwordPlaceholder": "Mot de passe",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "submit": "Se connecter",
+    "noAccount": "Pas encore de compte ? Contactez les administrateurs de votre association."
+  },
+  "shell": {
+    "navigation": "Navigation principale",
+    "signedInAs": "Connecté en tant que {{name}}",
+    "signOut": "Se déconnecter"
+  },
+  "nav": {
+    "home": "Accueil"
+  },
+  "home": {
+    "welcome": "Bienvenue, {{name}}",
+    "signedIn": "Vous êtes connecté."
+  },
+  "forbidden": {
+    "title": "Accès refusé",
+    "message": "Vous n'avez pas l'autorisation d'ouvrir cette page. Demandez-la à un administrateur si vous en avez besoin.",
+    "back": "Retour à l'accueil"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "message": "Cette adresse ne correspond à aucune page. Vérifiez-la, ou retournez à l'accueil.",
+    "back": "Retour à l'accueil"
+  }
+}

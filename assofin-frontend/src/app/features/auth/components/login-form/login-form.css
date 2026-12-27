@@ -52,3 +52,13 @@
     font-weight: var(--font-bold);
   }
 }
+
+/* The show/hide password control: a real button that looks like the icon it replaces (FE-07). */
+.mask-toggle {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}

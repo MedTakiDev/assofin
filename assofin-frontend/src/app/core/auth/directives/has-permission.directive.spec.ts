@@ -7,6 +7,7 @@ import { AuthService } from '@auth/services/auth.service';
 import { APP_CONFIG } from '@core/config/app.config';
 import { provideApiHttpClient } from '@core/interceptors/api-interceptors';
 import { TEST_APP_CONFIG } from '../../../../testing/test-providers';
+import { provideTestI18n } from '../../../../testing/i18n';
 import { ADMIN_PROFILE, mockNotifications, signInAs } from '../../../../testing/auth-fixtures';
 import { HasPermissionDirective } from './has-permission.directive';
 
@@ -38,6 +39,7 @@ describe('HasPermissionDirective', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: APP_CONFIG, useValue: TEST_APP_CONFIG },
+        provideTestI18n(),
         mockNotifications(),
       ],
     });

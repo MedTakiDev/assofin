@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Toast } from 'primeng/toast';
@@ -11,7 +11,6 @@ import { filter, skip } from 'rxjs';
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('assofin-frontend');
   private readonly mainContent = viewChild.required<ElementRef<HTMLElement>>('mainContent');
 
   constructor() {

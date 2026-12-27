@@ -12,6 +12,7 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { APP_CONFIG } from '@core/config/app.config';
 import { provideApiHttpClient } from '@core/interceptors/api-interceptors';
 import { TEST_APP_CONFIG } from '../../../testing/test-providers';
+import { provideTestI18n } from '../../../testing/i18n';
 import {
   ADMIN_PROFILE,
   mockNotifications,
@@ -31,6 +32,7 @@ describe('permissionGuard (FE-04)', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: APP_CONFIG, useValue: TEST_APP_CONFIG },
+        provideTestI18n(),
         mockNotifications(),
       ],
     });

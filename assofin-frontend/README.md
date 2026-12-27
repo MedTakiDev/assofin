@@ -55,8 +55,10 @@ src/app/
 │  ├─ config/       APP_CONFIG, built from the environment variables
 │  ├─ guards/       authGuard (signed in, with returnUrl), guestGuard (signed out), permissionGuard (route data)
 │  ├─ errors/       The error texts, keyed by code; SKIP_GLOBAL_ERROR
+│  ├─ i18n/         Transloco setup, LanguageService (lang, dir, saved choice), switcher, translated titles
 │  ├─ interceptors/ credentials, error (every failure as an ApiProblem), session refresh, timeout; provideApiHttpClient
 │  ├─ models/       ApiProblem: the API's error body (RFC 9457)
+│  ├─ navigation/   NAV_ITEMS: the main navigation, each entry with the permissions it needs
 │  ├─ routing/      APP_PATHS (/auth, /, /403); safeReturnUrl (no redirect to another site)
 │  └─ services/     ApiService (every HTTP call), NotificationService (toasts)
 ├─ features/        One folder per business area, loaded on demand (auth/, home/, errors/ for 403 and 404)
@@ -74,8 +76,9 @@ Take `features/auth/` as the model.
 3. **HTTP:** call the API through `ApiService` (`get`, `post`, `put`, `patch`, `delete`, with a path such as `'roles/1'`), never `HttpClient` directly. The interceptors add the cookies and the timeout, and renew an expired session then retry once (AUTH-01). Errors arrive as an `ApiProblem` (`toApiProblem`): branch on its `code`, never on the text.
 4. **Errors:** the interceptor already shows a toast for most failures. Show a message on the page only where the user can act on it.
 5. **Components:** standalone, `inject()` for dependencies, signals for state. List in `imports` exactly what the template uses: a missing import can fail silently (FE-09).
-6. **Accessibility:** every input has a `<label for>`; a message that appears goes in an `aria-live` region; a decorative image gets `alt=""`. `npm run lint` checks the template rules.
-7. **Tests:** a `*.spec.ts` next to the file, with the providers it needs (`provideHttpClient()`, `provideHttpClientTesting()`, `provideRouter([])`, ...).
+6. **Texts:** never write a sentence in a template or in code. Add a key to `public/i18n/en.json`, `fr.json` and `ar.json` (a test fails if one lacks it), then `{{ 'roles.title' | transloco }}` in templates or `injectTranslate()` in code. Give the route a `title: 'titles.roles'` and, if it is in the navigation, an entry in `core/navigation/navigation.ts` with the route's permissions. Use logical CSS properties (`margin-inline-start`, `inset-inline-end`), so Arabic is laid out right to left with the same rules.
+7. **Accessibility:** every input has a `<label for>`; a message that appears goes in an `aria-live` region; a decorative image gets `alt=""`. `npm run lint` checks the template rules.
+8. **Tests:** a `*.spec.ts` next to the file, with the providers it needs (`provideTestApp()`, or `provideHttpClient()`, `provideHttpClientTesting()`, `provideRouter([])`, `provideTestI18n()`, ...). `provideTestI18n()` loads the real translation files, so a spec checks the English texts users see.
 
 ## Conventions
 
@@ -84,5 +87,6 @@ Take `features/auth/` as the model.
 - **API types are generated, never written,** from `../docs/api/openapi.json` (paths in `api-contract.config.cjs`). After a back-end change, `npm run generate:api` (see the root README, "API contract"); the compiler then shows every place the change affects.
 - **Each feature owns its API types:** a feature names the ones it uses in its own model file, e.g. `features/roles/models/role.model.ts` with `export type Role = ApiSchemas['Role'];`, and its components and services import that file. ESLint enforces it: only `*.model.ts` files (and `core/auth/dto/*.dto.ts`, the session shared by the whole app) may import `@core/api/api-types`, and only `api-types.ts` may import `generated/`.
 - **API errors:** callers always get an `ApiProblem` (status, `code`, `detail`), made in one place, `errorInterceptor`. It shows a toast only for what no screen can handle: network down, session expired, 403, timeout, 429 and 5xx. 400, 404, 409 and 422 are the caller's to show; `fieldErrors(problem)` maps a validation error onto form fields. A caller that handles everything itself (login) sets `SKIP_GLOBAL_ERROR` in the request's context. The texts the user sees are in `core/errors/error-messages.ts`, keyed by `code`; never show the API's `title`.
+- **Languages:** English, French and Arabic (`core/i18n/languages.ts`). The app starts in the language chosen last time, else the browser's, else English; only that language code is kept in `localStorage`. Arabic sets `dir="rtl"` on `<html>`. Texts that come from the API (a 409's `detail`) stay in the API's language.
 - **No `console.*`:** ESLint fails on it. The last call (`main.ts`, a failed start) is marked and gets replaced by a logger in stage B6.
 - **No `any`; strict TypeScript and templates:** the build fails otherwise.

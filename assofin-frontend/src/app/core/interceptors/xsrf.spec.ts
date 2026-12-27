@@ -5,6 +5,7 @@ import { APP_CONFIG } from '@core/config/app.config';
 import { ApiService } from '@core/services/api.service';
 import { NotificationService } from '@core/services/notification.service';
 import { provideApiHttpClient, XSRF_COOKIE, XSRF_HEADER } from './api-interceptors';
+import { provideTestI18n } from '../../../testing/i18n';
 
 /** SEC-07: the app copies the CSRF cookie into the header the back end checks. */
 describe('CSRF header (SEC-07)', () => {
@@ -19,6 +20,7 @@ describe('CSRF header (SEC-07)', () => {
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: { apiUrl: '/api/v1', timeout: 1000, primeNgKey: '' } },
         { provide: NotificationService, useValue: { show: vi.fn() } },
+        provideTestI18n(),
         { provide: AuthService, useValue: { clearSession: vi.fn(), isAuthenticated: () => false } },
       ],
     });

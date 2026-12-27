@@ -6,6 +6,7 @@ import { InputIcon } from 'primeng/inputicon';
 import { InputPassword } from 'primeng/inputpassword';
 import { InputText } from 'primeng/inputtext';
 import { LoginRequestDto } from '@auth/dto/login-request.dto';
+import { TranslocoPipe } from '@jsverse/transloco';
 
 @Component({
   selector: 'app-login-form',
@@ -16,6 +17,7 @@ import { LoginRequestDto } from '@auth/dto/login-request.dto';
     InputIcon,
     InputPassword,
     InputText,
+    TranslocoPipe,
   ],
   styleUrl: './login-form.css',
   templateUrl: './login-form.html',

@@ -4,6 +4,7 @@ import { catchError, throwError } from 'rxjs';
 import { AuthService } from '@auth/services/auth.service';
 import { APP_CONFIG, isApiRequest } from '@core/config/app.config';
 import { supportReference, userMessage } from '@core/errors/error-messages';
+import { injectTranslate, Translate } from '@core/i18n/translate';
 import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
 import { ApiProblem, problemFrom } from '@core/models/api-problem';
 import { messageSeverity, NotificationService } from '@core/services/notification.service';
@@ -23,12 +24,13 @@ import { messageSeverity, NotificationService } from '@core/services/notificatio
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const config = inject(APP_CONFIG);
-  const authService = inject(AuthService);
-  const notificationService = inject(NotificationService);
-
   if (!isApiRequest(req.url, config)) {
     return next(req);
   }
+  // Only API calls need these: other requests (images, translation files) pass straight through.
+  const authService = inject(AuthService);
+  const notificationService = inject(NotificationService);
+  const t = injectTranslate();
 
   return next(req).pipe(
     catchError((error: unknown) => {
@@ -37,7 +39,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
       const problem = problemFrom(error);
       if (!req.context.get(SKIP_GLOBAL_ERROR)) {
-        reportGlobally(problem, authService, notificationService);
+        reportGlobally(problem, authService, notificationService, t);
       }
       // Never swallowed: the caller still decides what its screen shows.
       return throwError(() => problem);
@@ -49,6 +51,7 @@ function reportGlobally(
   problem: ApiProblem,
   authService: AuthService,
   notificationService: NotificationService,
+  t: Translate,
 ): void {
   const { status } = problem;
 
@@ -63,7 +66,7 @@ function reportGlobally(
     if (wasSignedIn) {
       notificationService.show({
         severity: messageSeverity.warning,
-        summary: userMessage(problem),
+        summary: userMessage(problem, t),
       });
     }
     return;
@@ -76,7 +79,7 @@ function reportGlobally(
   }
   notificationService.show({
     severity: status === 0 || status === 408 ? messageSeverity.warning : messageSeverity.error,
-    summary: userMessage(problem),
-    detail: supportReference(problem),
+    summary: userMessage(problem, t),
+    detail: supportReference(problem, t),
   });
 }

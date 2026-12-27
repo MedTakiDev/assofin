@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LoginForm } from './login-form';
+import { provideTestI18n } from '../../../../../testing/i18n';
 
 describe('LoginForm', () => {
   let component: LoginForm;
@@ -8,6 +9,7 @@ describe('LoginForm', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [LoginForm],
+      providers: [provideTestI18n()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(LoginForm);

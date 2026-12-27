@@ -7,6 +7,7 @@ import { provideApiHttpClient } from '@core/interceptors/api-interceptors';
 import { NotificationService } from '@core/services/notification.service';
 import { LoginPage } from './login-page';
 import { TEST_APP_CONFIG } from '../../../../../testing/test-providers';
+import { provideTestI18n } from '../../../../../testing/i18n';
 import { ADMIN_PROFILE } from '../../../../../testing/auth-fixtures';
 
 /** FE-03: every login error is shown once, under the form, never as a toast. */
@@ -36,6 +37,7 @@ describe('LoginPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: APP_CONFIG, useValue: TEST_APP_CONFIG },
+        provideTestI18n(),
         { provide: NotificationService, useValue: { show } },
       ],
     }).compileComponents();

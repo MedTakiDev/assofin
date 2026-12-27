@@ -7,6 +7,7 @@ import { APP_CONFIG } from '@core/config/app.config';
 import { provideApiHttpClient } from '@core/interceptors/api-interceptors';
 import { LoginPage } from '@features/auth/pages/login-page/login-page';
 import { TEST_APP_CONFIG } from '../testing/test-providers';
+import { provideTestI18n } from '../testing/i18n';
 import { ADMIN_PROFILE, mockNotifications, problemBody, signInAs } from '../testing/auth-fixtures';
 import { routes } from './app.routes';
 
@@ -29,6 +30,7 @@ describe('App routes (FE-04)', () => {
         provideApiHttpClient(),
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: TEST_APP_CONFIG },
+        provideTestI18n(),
         mockNotifications(),
       ],
     });

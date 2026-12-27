@@ -8,6 +8,7 @@ import { SKIP_GLOBAL_ERROR } from '@core/errors/skip-global-error';
 import { ApiProblem, NETWORK_ERROR, UNKNOWN_ERROR } from '@core/models/api-problem';
 import { NotificationService } from '@core/services/notification.service';
 import { provideApiHttpClient } from './api-interceptors';
+import { provideTestI18n } from '../../../testing/i18n';
 
 /** FE-03: one error shape for callers, and a toast only where no screen can help. */
 describe('errorInterceptor (FE-03)', () => {
@@ -52,6 +53,7 @@ describe('errorInterceptor (FE-03)', () => {
         provideHttpClientTesting(),
         { provide: APP_CONFIG, useValue: { apiUrl: '/api/v1', timeout: 5000, primeNgKey: '' } },
         { provide: NotificationService, useValue: { show } },
+        provideTestI18n(),
         {
           provide: AuthService,
           useValue: {
