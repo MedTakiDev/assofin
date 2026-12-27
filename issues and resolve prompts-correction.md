@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 50 done · 2 partial · 4 open · 2 obsolete · 1 deferred (updated 2026-12-27: TST-01 front end done, so TST-01 is fully done, stage B7 started; LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 52 done · 0 partial · 4 open · 2 obsolete · 1 deferred (updated 2026-12-27: OPS-01 front end done, so OPS-01 is fully done and stage B complete; SEC-02 and HYG-01 checked against the commits and found complete, partial → done; TST-01 front end done, so TST-01 is fully done, stage B7 started; LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -38,7 +38,7 @@
 | [1.6](#phase-1-6) | ⬜ OPEN | Postponed to stage C. **Never built.** No endpoint creates users, so only the bootstrap admin can exist. |
 | [1.7](#phase-1-7) | ⬜ OPEN | Postponed to stage C, the last step of the whole plan. |
 | [SEC-01](#sec-01) | ✅ DONE | Self-registration removed in Phase 1. |
-| [SEC-02](#sec-02) | 🟡 PARTIAL | Credential prints removed in `97ed947`. Back end finished by LOG-01 (`1687c1b`: no prints left, and the build forbids them). The front end's `console.*` calls remain (LOG-01 front end, stage B6). |
+| [SEC-02](#sec-02) | ✅ DONE | Credential prints removed in `97ed947`. Back end finished by LOG-01 (`1687c1b`: no prints left, and the build forbids them). The front end's `console.*` calls remain (LOG-01 front end, stage B6). **Update 2026-12-27:** finished by LOG-01 front end (`5d44610`): `console` only in the console sink and the failed-start line of `main.ts`, and ESLint refuses any other. |
 | [SEC-03](#sec-03) | ✅ DONE | Commits `bfadae2`, `a997a15`, `03a69ad`, with `GlobalExceptionHandlerTest` (15 tests). |
 | [SEC-04](#sec-04) | ✅ DONE | Commit `3417d4b`, with 31 cookie tests. |
 | [SEC-05](#sec-05) | ✅ DONE | Commit `0dc6d1f`, with 30 new tests. |
@@ -71,22 +71,22 @@
 | [CFG-03](#cfg-03) | ✅ DONE | `f22721d` and `a97068c`. Images pinned, healthchecks, ports on `127.0.0.1`. Backend and frontend services handed over to OPS-01 step 1. |
 | [CFG-04](#cfg-04) | ✅ DONE | `10a38c5`. Mail copy, subjects and `FRONTEND_BASE_URL` handed over to BUG-06. |
 | [CFG-05](#cfg-05) | ✅ DONE | `60afa07`. Coverage threshold to TST-01, Spotless binding to HYG-01. |
-| [OPS-01](#ops-01) | ✅ DONE (back end) | CI in `89b6016`; the rest in `fb3174a`: back-end image (digest-pinned, non-root, healthcheck) built by CI, Actuator on port 8081 with its own security chain, graceful shutdown, Hikari limits, OpenAPI metadata, README. Front-end image in B7, front-end CI in OPS-02. |
+| [OPS-01](#ops-01) | ✅ DONE | CI in `89b6016`; the rest in `fb3174a`: back-end image (digest-pinned, non-root, healthcheck) built by CI, Actuator on port 8081 with its own security chain, graceful shutdown, Hikari limits, OpenAPI metadata, README. Front-end image in B7, front-end CI in OPS-02. Front end `fd0681c` (2026-12-27): the front end's image (nginx-unprivileged, uid 101, digest-pinned), `/api/` proxied to `API_UPSTREAM` with the port kept in `Host`, CSP and security headers, caching, healthcheck; CI builds it, refuses root, and runs the e2e tests against it. |
 | [LOG-01](#log-01) | ✅ DONE | Back end `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end `5d44610`: `LoggerService` with sinks and cleaned data, `X-Request-Id` on every API call, every failed call and uncaught error logged, no `console.*` outside the sink and `main.ts`. |
 | [TST-01](#tst-01) | ✅ DONE | `cb61425`: end-to-end `UserJourneyTest` (real server, browser-like cookie jar) and a JaCoCo minimum in `verify` (90 % lines, 75 % branches). 383 tests, 95.9 % / 80.8 % covered. Front end `ccbb637`: the CLI stubs replaced by real specs, a coverage gate (90 % statements, functions, lines; 85 % branches), six Playwright tests against the real back end, run on CI; they found and fixed a sign-in click bug. |
-| [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
-| [FE-01](#fe-01) | ✅ DONE | `929696b`: `login()` loads the profile before emitting (no more loop); `checkSession()` never errors, remembers only a 401, shares one request; `logout()` clears in `finalize`; `MainLayout` leaves on session end. 85 front-end tests. |
+| [HYG-01](#hyg-01) | ✅ DONE | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). **Update 2026-12-27:** the front-end items were done by later issues: Prettier scripts (FE-08 `52c543b`), the `title` signal removed (FE-07 `05ccb50`), `auth.service.ts` rewritten (FE-01 `929696b`) with unused code refused by ESLint, `console.*` replaced (LOG-01 `5d44610`); `.editorconfig` there since `548f6d3`. |
+| [FE-01](#fe-01) | ✅ DONE | `929696b`: `login()` loads the profile before emitting (no more loop); `checkSession()` never errors, remembers only a 401, shares one request; `logout()` clears in `finalize`; `MainLayout` leaves on session end. 85 front-end tests. Follow-up `92e6c17`: `src/testing/auth-fixtures.ts`, left out of `929696b`. |
 | [FE-02](#fe-02) | ✅ DONE | `0e3452a`: `strict`, `noUncheckedIndexedAccess`, `strictTemplates`, `strictStandalone`, extended diagnostics as errors; no `any` left; `ApiProblem.requestId`. The code was already strict-clean; probes confirmed each flag. |
 | [FE-03](#fe-03) | ✅ DONE | `da60ed9`: `errorInterceptor` rethrows an `ApiProblem` for every failure; toasts only for 0, 401 (when signed in), 403, 408, 429, 5xx; `SKIP_GLOBAL_ERROR` (login); one inline login message; texts keyed by code. 71 front-end tests. i18n of the texts in FE-07. |
 | [FE-04](#fe-04) | ✅ DONE | `8266daa`: `APP_PATHS`, `guestGuard` on `/auth`, `authGuard` with a checked `returnUrl` (no open redirect), `permissionGuard` from typed route data, home/403/404 pages, `*appHasPermission`. 130 front-end tests. |
 | [FE-05](#fe-05) | ✅ DONE | `225d4fe`, `d380204`: contract committed at `docs/api/openapi.json` and guarded by `OpenApiContractTest`; front-end types generated from it (`generate:api`/`check:api`, CI); public schema names, `@PermissionValues`, real status codes. 400 back-end tests, 75 front-end. |
 | [FE-06](#fe-06) | ✅ DONE | `7e563b3`: `joinApiUrl`, `patch()`, `API_PATH`, validated config, `API_INTERCEPTORS` (credentials → error → timeout), dev proxy (same origin). 21 new tests. |
-| [FE-07](#fe-07) | ✅ DONE | `05ccb50` + `61142d2`: English, French, Arabic (RTL) with Transloco; the signed-in shell (user, sign-out, navigation by permission); translated page titles; favicon. Logger left to [LOG-01](#log-01). 157 front-end tests. |
+| [FE-07](#fe-07) | ✅ DONE | `05ccb50` + `61142d2`: English, French, Arabic (RTL) with Transloco; the signed-in shell (user, sign-out, navigation by permission); translated page titles; favicon. Logger left to [LOG-01](#log-01). 157 front-end tests. **Update:** the logger came with LOG-01 (`5d44610`). |
 | [FE-08](#fe-08) | ✅ DONE | `52c543b`: angular-eslint (a11y, `no-console`, `no-explicit-any`), Prettier scripts and a one-time format, husky + lint-staged, project README, focus after navigation, live login error. `test:ci` waits for the specs (B7). |
-| [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
+| [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. **Update:** `ng test` green since OPS-02 (`943be88`), the stubs replaced in TST-01 (`ccbb637`); the login error shown since FE-08 (`52c543b`); the input icons fixed in TST-01 (`ccbb637`). |
 | [AUTH-01](#auth-01) | ✅ DONE | Back end `db3bf4e` + corrections `6662806`: rotated refresh tokens in Redis, losing tab 204, honest logout 503 (AUTH-02 replaced the token format). Front end `70bb605`: silent refresh on 401, one shared refresh, one retry, a 503/429 refresh is not a sign-out. 96 front-end tests. |
 | [AUTH-02](#auth-02) | ✅ DONE | `bd28e2b`: refresh token = signed, versioned JWT (own key); one Redis record per session (100 rotations: 1 record, 1 index entry); user checked before the rotation; cookie gets the time left. Small follow-ups listed in the sticker. |
-| [OPS-02](#ops-02) | ✅ DONE | `943be88`: `frontend-ci.yml` (lint, format, tests with coverage, build; OSV scan), `.nvmrc`, Dependabot npm with Angular grouped. 19 vulnerabilities fixed, 3 unreachable ones excepted. Test suite green (38). First GitHub run after the push. |
+| [OPS-02](#ops-02) | ✅ DONE | `943be88`: `frontend-ci.yml` (lint, format, tests with coverage, build; OSV scan), `.nvmrc`, Dependabot npm with Angular grouped. 19 vulnerabilities fixed, 3 unreachable ones excepted. Test suite green (38). First GitHub run after the push. **Update:** runs on every push since; it gained the end-to-end job (TST-01 `ccbb637`), which tests the front end's image since OPS-01 (`fd0681c`). |
 | [OPS-03](#ops-03) | ⬜ OPEN | **New. CD for the back end.** Stage D, needs a target server. |
 | [OPS-04](#ops-04) | ⬜ OPEN | **New. CD for the front end.** Stage D, after OPS-03. |
 
@@ -567,7 +567,9 @@ Do not change unrelated code. Explain the change in the commit message.
 <a id="sec-02"></a>
 ### SEC-02 🔴 Plain-text credentials logged
 
-> **🟡 PARTIAL** · Credential prints removed in `97ed947`. The rest is LOG-01.
+> **✅ DONE** (2026-12-27; partial until then) · Credential prints removed in `97ed947`. The rest is LOG-01.
+>
+> **Update (2026-12-27):** both halves of the rest are done. Back end: LOG-01 `1687c1b` (no print left; ArchUnit and Checkstyle fail the build on one, even commented out). Front end: LOG-01 `5d44610` (`LoggerService`; `console.*` only in the console sink and the failed-start line of `main.ts`; ESLint refuses any other, checked with a `console.log` in a component). Nothing is left for SEC-02.
 
 **Correction:**
 - The note below ends with "`GlobalExceptionHandler` now logging nothing at all for unexpected errors". That is **no longer true**: `a997a15` logs them with an `errorId`.
@@ -837,7 +839,7 @@ Document the decision in an ADR (docs/adr/0001-csrf-with-cookie-jwt.md).
 > **Accepted, not changed:** `docker inspect` also shows every environment variable (`POSTGRES_PASSWORD`, `REDISCLI_AUTH`), and whoever may run it controls Docker, which is root on Linux. Moving the password to a generated config file would hide it from nobody new, and would mean wrapping the image's entrypoint, which drops root privileges. A comment in `compose.yaml` records the measurement, so the line isn't "fixed" by mistake. For production (OPS-01): pass secrets as files (Docker or orchestrator secrets), not environment variables.
 >
 
-**Correction:** step 1 is done (the class was deleted in Phase 1). Step 3 is still open: `compose.yaml` publishes `"${POSTGRES_PORT}:5432"` on every interface. Step 2 **comes back** when Redis returns: use `REDISCLI_AUTH`, never `redis-cli -a`.
+**Correction:** step 1 is done (the class was deleted in Phase 1). Step 3 is still open: `compose.yaml` publishes `"${POSTGRES_PORT}:5432"` on every interface. Step 2 **comes back** when Redis returns: use `REDISCLI_AUTH`, never `redis-cli -a`. **Update:** all three steps done, see the sticker above (`compose.yaml` binds every port to 127.0.0.1, and the Redis healthcheck reads `REDISCLI_AUTH`).
 
 
 > ℹ️ **Redis parts are obsolete after [Phase 1](#phase-1)**, because Redis is removed.
@@ -1277,7 +1279,7 @@ Add tests for each mapped status.
 > | 6. OpenAPI + tests for 400/401/403/404/409/500 | ✅ `ProblemDetailsOpenApi`: a `ProblemDetail` schema listing every `code`, `4XX`/`5XX` responses on every operation (springdoc didn't infer them). Tests cover every status and the full shape (`GlobalExceptionHandlerTest`, `RoleErrorsTest`, `PublicEndpointsSecurityTest`, `ApiDocsExposedTest`) |
 > | 7. Angular interceptor | ✅ `core/models/api-problem.ts` (`ApiProblem`, `isApiProblem`, `toApiProblem`, with a spec). The interceptor shows `detail` on 400 and the `errorId` on 500/503. The login page branches on `BAD_CREDENTIALS` and shows a "Login failed" toast (the interceptor shows none for 401) |
 >
-> Not done: errors raised before Spring MVC (e.g. the firewall rejecting `;`) still get Spring Boot's `/error` body. Follow-up for stage B: `login-page.html` never displays `errorMessage` (see [FE-09](#fe-09)).
+> Not done: errors raised before Spring MVC (e.g. the firewall rejecting `;`) still get Spring Boot's `/error` body. Follow-up for stage B: `login-page.html` never displays `errorMessage` (see [FE-09](#fe-09)). **Update (2026-12-27):** done: the login page shows its error since FE-08 (`52c543b`, in a live region), with texts by `code` since FE-03 (`da60ed9`) and translated since FE-07 (`05ccb50`). The first point (errors before Spring MVC) was not rechecked.
 
 **Correction (historical): done by SEC-03:** `httpStatus` is used, the security handlers use catalog codes, the `errors` map is filled, and there is an `errorId` for 5xx.
 
@@ -1511,7 +1513,7 @@ Make permissions self-registering and consistent:
 
 > **✅ DONE** · Commit `47b3f2e` (2026-12-13), explained in `realized tasks explanation.md`. `./mvnw clean verify`: 114 tests pass (105 + 9 architecture rules).
 > - **Layout:** `handler` → `shared/error`, `security` → `shared/security`, `mail` → `shared/mail`, `infrastructure/persistence` → `shared/persistence`, `infrastructure/bootstrap` → `bootstrap`, the permission registry and expressions → `permission`, `role/dto/mapper` → `role/mapper`. The `infrastructure` catch-all is gone.
-> - **Routes:** `/role` → `/roles`, like `/users`. The front end doesn't call it yet; stage B4 aligns it.
+> - **Routes:** `/role` → `/roles`, like `/users`. The front end doesn't call it yet; stage B4 aligns it. **Update (2026-12-27):** stage B4 is done: the front end's API types are generated from the contract (FE-05 `225d4fe`), so they know `/roles`. No screen calls it yet; the role screens come with their feature.
 > - **Cycle removed:** the unused `Permission.rolePermissions` back-reference (inverse side only, no schema change) made `permission` depend on `role`.
 > - **`ArchitectureTest` (ArchUnit 1.5.1):** controllers, entities and repositories in their own packages; controllers don't use repositories; entities and repositories don't depend on upper layers; `shared` never depends on a feature; nothing depends on `bootstrap`; feature packages are free of cycles; only a `..redis..` package may use the Redis client (from BUG-08).
 > - **Differs from the prompt on purpose:** the feature-internal layout keeps `controller/service/repository/entity/dto` instead of `api/application/domain`. It was already the same in every feature, and renaming would touch every file for little gain.
@@ -1761,7 +1763,7 @@ Consolidate Docker Compose:
 
 > **✅ DONE** · Commit `10a38c5`. Sender from the validated `MAIL_FROM` (`MailProperties`), context path `/api/v1` without the trailing slash, and no `Authorization` header allowed or exposed by CORS. Already done earlier: "Avalon Odyssey" with registration ([Phase 1](#phase-1)) and the CORS placeholder in [CFG-01](#cfg-01). **Handed over:** subjects, `application.name`, email copy, plain-text part and `FRONTEND_BASE_URL` go to [BUG-06](#bug-06). See "State and decisions" below.
 
-**Correction:** still open: `MailService.FROM`, the CORS placeholder domain, and the `/api/v1/` trailing slash. `exposed-headers: Authorization` is stale because the app uses cookies; replace it with `X-Request-Id` in [LOG-01](#log-01).
+**Correction:** still open: `MailService.FROM`, the CORS placeholder domain, and the `/api/v1/` trailing slash. `exposed-headers: Authorization` is stale because the app uses cookies; replace it with `X-Request-Id` in [LOG-01](#log-01). **Update:** done, see the sticker above (`10a38c5`); `X-Request-Id` exposed by LOG-01 (`1687c1b`) and allowed as a request header by LOG-01 front end (`5d44610`).
 
 > **Out of date (2026-12-13):** the correction above was written before `10a38c5`. All three items it lists are fixed, and `exposed-headers: Authorization` is gone. Re-checked against the code at `e36c0a2`: no `avaodessey`, "Avalon Odyssey", `your-production-domain` or `/api/v1/` outside the `.md` files. **CFG-04 is closed.** Its mail leftovers stay in [BUG-06](#bug-06), whose step 6 already covers the missing `confirm-email` template. The dead activation-mail code (`TODO` and commented `activationCode` in `MailService`, `activate_account.html`) is cleaned up by [HYG-01](#hyg-01).
 
@@ -1825,17 +1827,24 @@ Clean up assofin/pom.xml:
 <a id="ops-01"></a>
 ### OPS-01 🟠 No delivery or operations foundation
 
-> **✅ DONE (back end)** (2026-12-26) · Step 5 in `89b6016`; steps 1, 2, 4, 6 and 7 in `fb3174a` (11 files, +412). Step 3 was [LOG-01](#log-01). Full build: **382 tests** pass (376 before + 6), then Checkstyle and formatting. Explained in `realized tasks explanation.md`. **Left for later:** the front-end image (stage B7), front-end CI ([OPS-02](#ops-02)), publishing and deploying ([OPS-03](#ops-03), [OPS-04](#ops-04)).
+> **✅ DONE** · Back end (2026-12-26) · Step 5 in `89b6016`; steps 1, 2, 4, 6 and 7 in `fb3174a` (11 files, +412). Step 3 was [LOG-01](#log-01). Full build: **382 tests** pass (376 before + 6), then Checkstyle and formatting. Explained in `realized tasks explanation.md`. **Left for later:** the front-end image (stage B7), front-end CI ([OPS-02](#ops-02)), publishing and deploying ([OPS-03](#ops-03), [OPS-04](#ops-04)). **Update (2026-12-27):** the front-end image is done (`fd0681c`, 13 files, +282 / −20, stage B7, see the row and paragraphs below); front-end CI was [OPS-02](#ops-02) (`943be88`). Publishing and deploying stay with OPS-03 and OPS-04.
 >
 > | Prompt step | Result |
 > |---|---|
-> | 1. Back-end Dockerfile | ✅ `assofin/Dockerfile`: build stage `eclipse-temurin:21-jdk-alpine` with the Maven wrapper (not a Maven image: same Maven as everyone; dependency cache mount; tests skipped, CI runs them), runtime `eclipse-temurin:21-jre-alpine`; both **pinned by digest** (Java 21.0.13.1+2), as in CI. Spring Boot layers (`jarmode=tools extract --layers --launcher`), uid/gid 10001, `HEALTHCHECK` on readiness (port from `MANAGEMENT_PORT`), exec-form `ENTRYPOINT` (Java gets SIGTERM), `MaxRAMPercentage=75`, `ExitOnOutOfMemoryError`. No configuration or profile baked in. `.dockerignore` keeps `target/`, IDE files and `.env` out. CI job "Build the Docker image" (after the build job, not published) also fails if the image would run as root. Front-end image: stage B7 |
+> | 1. Back-end Dockerfile | ✅ `assofin/Dockerfile`: build stage `eclipse-temurin:21-jdk-alpine` with the Maven wrapper (not a Maven image: same Maven as everyone; dependency cache mount; tests skipped, CI runs them), runtime `eclipse-temurin:21-jre-alpine`; both **pinned by digest** (Java 21.0.13.1+2), as in CI. Spring Boot layers (`jarmode=tools extract --layers --launcher`), uid/gid 10001, `HEALTHCHECK` on readiness (port from `MANAGEMENT_PORT`), exec-form `ENTRYPOINT` (Java gets SIGTERM), `MaxRAMPercentage=75`, `ExitOnOutOfMemoryError`. No configuration or profile baked in. `.dockerignore` keeps `target/`, IDE files and `.env` out. CI job "Build the Docker image" (after the build job, not published) also fails if the image would run as root. Front-end image: stage B7 (done, next row) |
+> | 1. Front-end Dockerfile (2026-12-27) | ✅ `fd0681c`, `assofin-frontend/Dockerfile`: build stage `node:22.22.3-alpine` (the `.nvmrc` version), runtime `nginxinc/nginx-unprivileged:1.30.6-alpine` (stable), both **pinned by digest**; uid 101, port 8080, 62 MB. `NG_APP_*` are build arguments (written into the JavaScript); `.dockerignore` keeps `.env`, `node_modules` and build output out; Docker's `SecretsUsedInArgOrEnv` check skipped with its reason (the PrimeNG key is public). **nginx** (`nginx/default.conf.template`): `/api/` to `API_UPSTREAM`, read at start (`nginx/05-check-api-upstream.sh` refuses it missing or with a path); SPA fallback, a missing hashed file is a 404; hashed `js`/`css` cached a year (`immutable`), everything else `no-cache`; gzip; `/healthz` for the `HEALTHCHECK`, independent of the back end. **Headers** (`nginx/security-headers.conf`, included per location): CSP with `script-src 'self'` and `style-src 'self' 'unsafe-inline'` (Angular and PrimeNG insert `<style>`), `nosniff`, `X-Frame-Options: DENY` + `frame-ancestors 'none'`, `Referrer-Policy: same-origin`, Permissions-Policy, COOP; **no HSTS**, left to the HTTPS proxy. Critical-CSS inlining turned off in `angular.json` (its inline script would be blocked): the build has no inline script or style. Prompt's `nginx:alpine` replaced by the unprivileged variant (non-root without changing ports) |
 > | 2. Actuator | ✅ `spring-boot-starter-actuator` + `micrometer-registry-prometheus`, on **port 8081 only** (`MANAGEMENT_PORT`). Exposed: `health` (liveness, readiness), `info` (build via `build-info`, java), `metrics`, `prometheus`. **Readiness = `readinessState` + `db`**: Redis and mail appear in `/actuator/health` but don't take the instance out of service (logins work without Redis, AUTH-01). Components shown, details only in `dev`. **Found by the test:** the API's deny-by-default chain also covers the management port (every probe got 401). Added `managementSecurityFilterChain` (`@Order(1)`, `EndpointRequest`): the four endpoints open, any other Actuator endpoint denied even if exposed later; an unexposed one gets the API chain's 401 |
 > | 4. Shutdown and pool | ✅ `server.shutdown: graceful` (Boot's default, pinned), `spring.lifecycle.timeout-per-shutdown-phase: 20s`. Hikari: `maximum-pool-size: ${DB_POOL_SIZE:10}`, `connection-timeout: 5000` (a plain number of milliseconds: `5s` failed at startup) |
 > | 6. README | ✅ New sections: Architecture (diagram, sign-in, authorization, errors, layout), Deploy the back end (build, run, ports, probes table, stopping with `docker stop -t 30`, pool vs `max_connections`), Add a feature (seven steps, `role/` as the model). `MANAGEMENT_PORT` and `DB_POOL_SIZE` in the variables table; the image job in the CI table |
 > | 7. OpenAPI | ✅ `OpenApiDocumentation`: title, version from the build, `apiKey` security scheme `in: cookie` under the active profile's cookie name (`AuthCookieProperties`), applied to the whole document; `PublicEndpoints` marked with an empty requirement |
 >
 > **Verified:** `ActuatorTest` (5, real server on random ports: probes without a login, the API port has no Actuator, unexposed endpoints reveal nothing, and with no SMTP server in tests, health 503 while readiness stays 200). `ApiDocsExposedTest` (+1). **Smoke test of the real image** under `prod` with throwaway Postgres and Redis on a private network (all removed afterwards): container `healthy`, readiness 200, health 503 (mail host unreachable, by design), Actuator on the API port 401, login 200, process uid 10001, JSON logs, `docker stop` → "Graceful shutdown complete" in 1 s (exit code 143 = normal SIGTERM). The CI file parsed (jobs `build`, `dependency-scan`, `docker-image`, `secret-scan`).
+>
+> **Front end verified (2026-12-27):** the container refuses to start without `API_UPSTREAM` or with a path; runs as `nginx` (uid 101); headers on the app's files; hashed files cached and gzipped, the rest revalidated; deep link → `index.html`, missing hashed file → 404, `/api` with the back end down → 502; `healthy` after the start period. **The six e2e tests pass against the image** in front of a real back end (throwaway containers, all stopped). A new fixture (`e2e/fixtures.ts`) fails any test whose page reports a CSP violation or an uncaught error. **Mutations:** styles without `'unsafe-inline'` → 6 fail with the CSP message; `$host` instead of `$http_host` → the 4 sign-in tests fail. CI: the e2e job ("Docker image and end-to-end tests") builds the image, fails if it runs as root (checked on a root and a non-root image), starts it, and runs Playwright against it (`E2E_BASE_URL`; `npm start` only without it). Its first GitHub run (`fd0681c`) was not checked here: `gh` was logged out.
+>
+> **Found by the e2e tests:** every sign-in through nginx got 403. `proxy_set_header Host $host` drops the port, so the back end compared `Origin: http://localhost:18090` with `localhost` and refused every POST as cross-origin. Fixed with `$http_host` (and `X-Forwarded-Host`), and `X-Forwarded-Proto` passes an outer HTTPS proxy's scheme on (a `map`). Behind HTTPS the back end needs `SERVER_FORWARD_HEADERS_STRATEGY=native` too, as SEC-06 already documented; both READMEs say so (new "Deploy the front end" and "Docker image" sections).
+>
+> **Also fixed:** `correlation-interceptor.spec.ts` (LOG-01) failed once in a full run: its retry waited for the real 150 ms refresh delay and `vi.waitFor` gave up after 1 s on a busy machine. The spec sets `SESSION_REFRESH_SETTLE_MS` to 0; three full runs then passed (209 tests).
 >
 
 **Correction:** step 2: remove `redis` from health until Redis returns. Step 3 is owned by [LOG-01](#log-01). Do step 5 (CI) **early**, not late: a CI build would have caught [FE-09](#fe-09) the day it happened.
@@ -1850,7 +1859,7 @@ Clean up assofin/pom.xml:
 | Front end: `npm ci`, lint, test, build | Moved to [OPS-02](#ops-02) |
 | Docker build | Stays with step 1 here, then [OPS-03](#ops-03) and [OPS-04](#ops-04) publish the images |
 
-Steps 1, 2, 4, 6 and 7 stay open in stage A7. Delivery to a server is not part of this issue: see [OPS-03](#ops-03) and [OPS-04](#ops-04).
+Steps 1, 2, 4, 6 and 7 stay open in stage A7. **Update:** all done since: the back end in stage A7 (2026-12-26), the front-end image in stage B7 (2026-12-27, `fd0681c`). Delivery to a server is not part of this issue: see [OPS-03](#ops-03) and [OPS-04](#ops-04).
 
 > ℹ️ Item 3 (logging and correlation id) is covered in detail by [LOG-01](#log-01). Do it there, not here.
 **Problem:** No Dockerfiles, no CI, no Actuator (health/readiness/metrics), no structured logging or correlation id, no root README explaining setup, no OpenAPI metadata (title, security scheme for the cookie), no graceful shutdown settings.
@@ -2115,7 +2124,17 @@ Split into commits: "add backend logging, correlation id and audit trail",
 >
 > **Front end verified:** lint (now including `e2e/` and `playwright.config.ts`), format and contract checks, **209 unit tests** with the gate, the build, `npm ci` with npm 10, the OSV scan; e2e locally against throwaway containers and a back end started outside the repository (all stopped, scratch secrets deleted), then on CI. **Mutations:** the login page ignoring `returnUrl` → the direct-link e2e test fails; the icon imports removed → the icon unit test fails.
 >
-> **Found:** logout answers 200 with an empty body, refresh 204. The test pins today's behaviour; aligning logout on 204 would change the API, so it waits for the front-end auth review in stage B. README: the Tests section describes the test layers, the journey test and the coverage gate.
+> **Found:** logout answers 200 with an empty body, refresh 204. The test pins today's behaviour; aligning logout on 204 would change the API, so it waits for the front-end auth review in stage B. **Update (2026-12-27):** stage B's auth work is done (FE-01, AUTH-01, FE-04) and logout still answers 200 with an empty body (`void` in `AuthenticationController`). The front end accepts both (`post<void>`), so nothing forces the change. **Decision pending**; if taken, the follow-up prompt:
+>
+> ```
+> Make POST /auth/logout answer 204 No Content, like /auth/refresh. Keep its behaviour: cookies
+> cleared first, 503 SESSION_REVOCATION_UNAVAILABLE when the revocation can't be confirmed.
+> Update the OpenAPI contract (docs/api/openapi.json, OpenApiContractTest), the controller tests and
+> UserJourneyTest, regenerate the front-end types (npm run generate:api), and check the e2e
+> sign-out test still passes.
+> ```
+>
+> README: the Tests section describes the test layers, the journey test and the coverage gate.
 >
 
 **Correction:** done: `TestcontainersConfiguration`, `GlobalExceptionHandlerTest`, the cookie tests, and the bootstrap tests. `AssofinApplicationTests` no longer needs live infrastructure.
@@ -2154,9 +2173,19 @@ Make `./mvnw verify` and `npm test -- --watch=false` both pass in CI.
 <a id="hyg-01"></a>
 ### HYG-01 🔵 Code hygiene
 
-> **🟡 PARTIAL** · **Back end done (2026-12-13).** Commented-out LDAP login (with its password print), old token-in-body login and `GET /users/{id}` deleted; `assert user != null` replaced by an explicit principal check; login returns **200** without the redundant `@ResponseStatus` (tests updated); unused `findByUsernameIgnoreCase` removed; commented-out code in `SecurityConfig` / `SecurityBeansConfig` removed, including `setHideUserNotFoundExceptions(false)` (account enumeration); stale comments fixed; `MailService` tagged `TODO(BUG-06)`. `./mvnw clean verify`: 105 tests pass. **Kept on purpose:** `exceptionDec` (renaming it changes the API, [ERR-01](#err-01)), LDAP fields on `User` ([ARC-04](#arc-04)), `UserService.saveUser` ([step 1.6](#phase-1-6)), `activate_account.html` ([BUG-06](#bug-06): removing it leaves `templates/` empty and Thymeleaf warns at startup). ~~**Still open:** the front-end items (stage B6) and binding Spotless to the build (own commit, it reformats every file).~~
+> **✅ DONE** (2026-12-27; partial until then) · **Back end done (2026-12-13).** Commented-out LDAP login (with its password print), old token-in-body login and `GET /users/{id}` deleted; `assert user != null` replaced by an explicit principal check; login returns **200** without the redundant `@ResponseStatus` (tests updated); unused `findByUsernameIgnoreCase` removed; commented-out code in `SecurityConfig` / `SecurityBeansConfig` removed, including `setHideUserNotFoundExceptions(false)` (account enumeration); stale comments fixed; `MailService` tagged `TODO(BUG-06)`. `./mvnw clean verify`: 105 tests pass. **Kept on purpose:** `exceptionDec` (renaming it changes the API, [ERR-01](#err-01)), LDAP fields on `User` ([ARC-04](#arc-04)), `UserService.saveUser` ([step 1.6](#phase-1-6)), `activate_account.html` ([BUG-06](#bug-06): removing it leaves `templates/` empty and Thymeleaf warns at startup). ~~**Still open:** the front-end items (stage B6) and binding Spotless to the build (own commit, it reformats every file).~~
 >
 > **Spotless done (2026-12-15).** `6d4f8de`: one-time `spotless:apply` (72 Java files, formatting only, 114 tests pass), `spotless:check` bound to the `verify` phase so CI fails on unformatted code, `.gitattributes` (LF everywhere, CRLF only for `*.cmd`/`*.bat`/`*.ps1`, binaries marked; every file was already stored as LF), README section "Code formatting". `b61269c`: `.git-blame-ignore-revs` so blame skips the reformat. Explained in `realized tasks explanation.md`. **Still open:** the front-end items only (stage B6: Prettier with `format` / `format:check` scripts, `.editorconfig`, the `title` signal, unused imports in `auth.service.ts`, `console.*` calls).
+>
+> **Front end done by later issues (checked against the code and history, 2026-12-27):**
+>
+> | Front-end item | Done in |
+> |---|---|
+> | Prettier, `format` / `format:check` | [FE-08](#fe-08) `52c543b`, with a one-time format and the pre-commit hook |
+> | `.editorconfig` | Already there since `548f6d3`, the first front-end commit |
+> | The `title` signal | Removed in [FE-07](#fe-07) `05ccb50`: page titles come from the routes |
+> | Unused imports in `auth.service.ts` | The file was rewritten in [FE-01](#fe-01) `929696b`; ESLint's `no-unused-vars` (FE-08) refuses unused imports, and lint passes |
+> | `console.*` calls | [LOG-01](#log-01) front end `5d44610` |
 
 **Correction:** gone: unused `userService` in the controller, `RegistrationResponseDTO`. Still there: the LDAP block, `assert user != null`, `@ResponseStatus` + `ResponseEntity`, login returning 202, `findByUsernameIgnoreCase`, `TempTokenResponse`, the `title` signal. Step 3's "register 202" no longer applies. Changing login to 200 means updating the tests that expect 202.
 
@@ -2182,7 +2211,7 @@ Perform a hygiene-only pass across backend and frontend (no behavior change):
 <a id="fe-01"></a>
 ### FE-01 🔴 Login loop after successful login
 
-> **✅ DONE** (2026-12-27) · Commit `929696b` (12 files, +362 / −183). Explained in `realized tasks explanation.md`. First step of stage B5. ⚠️ `src/testing/auth-fixtures.ts` was left out of that commit while five of its specs import it, so front-end CI fails on `929696b` until a follow-up commit adds it.
+> **✅ DONE** (2026-12-27) · Commit `929696b` (12 files, +362 / −183). Explained in `realized tasks explanation.md`. First step of stage B5. ⚠️ `src/testing/auth-fixtures.ts` was left out of that commit while five of its specs import it, so front-end CI fails on `929696b` until a follow-up commit adds it. **Update:** that follow-up is `92e6c17` (same subject, FE-01), which adds the file.
 >
 > | Prompt step | Result |
 > |---|---|
@@ -2340,7 +2369,7 @@ Fix and standardize Angular route guards:
 <a id="fe-05"></a>
 ### FE-05 🟠 Frontend/backend contract mismatch
 
-> **✅ DONE** (2026-12-27) · Commits `225d4fe` (33 files, +2179 / −74) and `d380204` (the pre-commit hook fix, same subject). Explained in `realized tasks explanation.md`. **This completes stage B4.** Before: `AuthUserProfileDto` fixed by [BUG-05](#bug-05) (`14c65e1`), `AppPermission` by [ARC-01](#arc-01) (`327c94b`), the register DTO removed with signup.
+> **✅ DONE** (2026-12-27) · Commits `225d4fe` (33 files, +2179 / −74) and `d380204` (the pre-commit hook fix, same subject). (Update: the prompt's note "Generating it from the API is still open" is done here: `AppPermission` is `ApiSchemas['Permission']`, generated from the contract.) Explained in `realized tasks explanation.md`. **This completes stage B4.** Before: `AuthUserProfileDto` fixed by [BUG-05](#bug-05) (`14c65e1`), `AppPermission` by [ARC-01](#arc-01) (`327c94b`), the register DTO removed with signup.
 >
 > | Prompt step | Result |
 > |---|---|
@@ -2440,7 +2469,7 @@ Fix src/app/core/services/api.service.ts:
 > |---|---|
 > | 1-2. Signup, activation | ➖ Obsolete: signup removed |
 > | 3. i18n | ✅ `@jsverse/transloco` 8.4. `public/i18n/{en,fr,ar}.json`: 43 keys each (errors and toasts, login form, pages, header, titles). Starting language: last choice (only the code, in `localStorage`), else the browser's, else English; loaded before the app is shown, with English as fallback. `LanguageService` sets `<html lang dir>`; Arabic is `rtl`, new CSS uses logical properties. Switcher on the sign-in page and in the header. Error texts are keys (`userMessage(problem, t)`); the login error is translated again on a language change. API `detail` texts stay in the API's language |
-> | 4. LoggerService | ⏩ Left to [LOG-01](#log-01) (front end), next in B6, which has the detailed design. `LoggerService` now uses `@Injectable({ providedIn: 'root' })`; the misleading "Corrected from @Service()" comment removed |
+> | 4. LoggerService | ⏩ Left to [LOG-01](#log-01) (front end), next in B6, which has the detailed design. `LoggerService` now uses `@Injectable({ providedIn: 'root' })`; the misleading "Corrected from @Service()" comment removed. **Update:** done in LOG-01 front end (`5d44610`) |
 > | 5. MainLayout | ✅ Header: app name, switcher, "Signed in as <name>" (email without a name), Sign out (`logout()`, the FE-01 effect navigates). Navigation from the `NAV_ITEMS` token, each entry with its permissions, filtered with `hasAllPermissions` and following the session |
 > | 6. Image, title, favicon | ✅ The image existed already. `TranslatedTitleStrategy`: a route's `title` is a key, shown as "Home · Assofin", translated again on a language change. SVG favicon (`favicon.ico` was referenced but missing) |
 >
@@ -2549,11 +2578,13 @@ Once Phase 1 and steps 1 to 4 are done, this would reasonably score **7.5 to 8 /
 > | 1. `LoginPage` imports `LoginForm` | ✅ Added to `imports` |
 > | 2. `LoginForm` PrimeNG imports | ✅ `IconField`, `InputIcon`, `InputPassword`, `InputText`: exactly the four `97ed947` removed, all present in PrimeNG 22.1.1 (selectors `p-iconfield`, `p-inputicon`, `[pInputPassword]`, `[pInputText]`) |
 > | 3. No nested form | ✅ `<form class="auth-form">` → `<div class="auth-form">` with a comment; the CSS targets `.auth-form`, so styling is unchanged |
-> | 4. Build and tests | ✅ Build passes. ❌ **`ng test` still fails**, for reasons outside this fix: `permission-guard.spec.ts` (CLI stub) doesn't compile, because it calls `permissionGuard` as a guard while the real one is a factory (`permissionGuard('role:read')`), so no test runs at all. With that file set aside for one run (then restored): **10 tests pass, 7 fail** (8 files pass, 6 fail); all 7 are stubs with an empty `TestBed` missing `MessageService` (`App`, `NotificationService`) or the `app.config` token (via `ApiService`). Fixing the specs is [TST-01](#tst-01) front end, stage B7 |
+> | 4. Build and tests | ✅ Build passes. ❌ **`ng test` still fails**, for reasons outside this fix: `permission-guard.spec.ts` (CLI stub) doesn't compile, because it calls `permissionGuard` as a guard while the real one is a factory (`permissionGuard('role:read')`), so no test runs at all. With that file set aside for one run (then restored): **10 tests pass, 7 fail** (8 files pass, 6 fail); all 7 are stubs with an empty `TestBed` missing `MessageService` (`App`, `NotificationService`) or the `app.config` token (via `ApiService`). Fixing the specs is [TST-01](#tst-01) front end, stage B7. **Update:** green since OPS-02 (`943be88`: the stub specs fixed minimally), and the last stubs replaced by real tests in TST-01 (`ccbb637`, with a coverage gate) |
 >
 > **The ERR-01 checks:** `api-problem.spec.ts` ✅ 3 tests pass. `errorMessage` is still never displayed in `login-page.html` (confirmed; left, "no behaviour change"). Toasts in a browser: ⏳ not checked, they need the running back end (`docker compose up -d --wait`, the API, then `npm start`).
 >
 > **Also found, left for later:** the input icons have probably never shown. The `<svg data-p-icon="…">` icon components were never imported (no commit in the history adds one), `eye-slash` should be `eyeslash`, and PrimeNG has no `user` icon, so the show-password toggle is invisible though still clickable. Prettier: `login-page.html` already failed `prettier --check` before this change; not reformatted here.
+>
+> **Update (2026-12-27):** the icons were fixed in TST-01 (`ccbb637`), after the end-to-end tests showed the cost: the empty eye `<svg>`, at its default 300×150 size, covered the Sign in button, so a click there toggled the password instead. `EyeIcon` and `EyeSlashIcon` imported, `eyeslash` spelt right, the user icon removed, and a unit test checks every icon draws something. The login error has been shown since FE-08 (`52c543b`), and `login-page.html` passes `prettier --check` since (`npm run format:check` in CI).
 
 **Where:** `features/auth/pages/login-page/login-page.ts`, `features/auth/components/login-form/login-form.ts`.
 **Problem:** `ng build` fails with 6 errors:
@@ -2805,7 +2836,7 @@ Commit message: "feat(security): signed refresh tokens, one Redis record per ses
 <a id="ops-02"></a>
 ### OPS-02 🟠 No CI for the front end
 
-> **✅ DONE** (2026-12-26) · Commit `943be88` (19 files, +3157 / −2777, nearly all in `package-lock.json`). Explained in `realized tasks explanation.md`. **This completes stage B2.** Not yet run on GitHub: the first run comes with the push, and Dependabot reads its file only from `main`.
+> **✅ DONE** (2026-12-26) · Commit `943be88` (19 files, +3157 / −2777, nearly all in `package-lock.json`). Explained in `realized tasks explanation.md`. **This completes stage B2.** Not yet run on GitHub: the first run comes with the push, and Dependabot reads its file only from `main`. **Update (2026-12-27):** it has run on every push since, green from the lock-file fix (`64cc2ca`) onwards in the runs checked. It gained jobs: end-to-end tests (TST-01 `ccbb637`), against the front end's Docker image since OPS-01 (`fd0681c`). Dependabot still waits for `main` ([step 1.7](#phase-1-7)).
 >
 > **Two blockers fixed first** (a CI that is red from day one teaches people to ignore it): **the test suite**, red since FE-09: the 8 broken stub specs fixed minimally (`permission-guard.spec.ts` calls the factory; the others get providers from a shared `src/testing/test-providers.ts`; `App`'s stub asserted an `<h1>` that never existed, it now checks the FE-08 `<main>`). Real tests stay with [TST-01](#tst-01) (B7). **19 known vulnerabilities** in `package-lock.json` (2 critical, 5 high): the `vite` override from "fix frontend audit" (8.3.3, itself vulnerable now) raised to 8.3.7, then `npm audit fix` without `--force` (build tools only: `@angular/build`/`cli` 22.2.4 → 22.3.2, `@ngx-env/builder` 22.0.0 → 22.1.0; the Angular runtime unchanged). Three moderate findings remain in `glob` 11 / `minimatch` 10, used only by `@ngx-env/builder` 22.1.0 (latest, requires `glob ^11`); unreachable (only `glob.sync` on its own patterns, no `AbortSignal`, no `minimatch.escape()`), so excepted in `assofin-frontend/osv-scanner.toml` with reasons and expiry 2027-03-31.
 >
@@ -3007,11 +3038,13 @@ release rolls back by itself.
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
 | B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, ~~[FE-05](#fe-05)~~ ✅. **Stage B4 complete (2026-12-27)** |
-| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, ~~[AUTH-01](#auth-01) (silent refresh)~~ ✅, ~~[FE-04](#fe-04)~~ ✅ |
-| B6 | Application shell | ~~[FE-07](#fe-07)~~ ✅, ~~[LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02))~~ ✅ |
-| B7 | Tested | ~~[TST-01](#tst-01) (front end)~~ ✅, the front-end image from [OPS-01](#ops-01) |
+| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, ~~[AUTH-01](#auth-01) (silent refresh)~~ ✅, ~~[FE-04](#fe-04)~~ ✅. **Stage B5 complete (2026-12-27)** |
+| B6 | Application shell | ~~[FE-07](#fe-07)~~ ✅, ~~[LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02))~~ ✅. **Stage B6 complete (2026-12-27)** |
+| B7 | Tested | ~~[TST-01](#tst-01) (front end)~~ ✅, ~~the front-end image from [OPS-01](#ops-01)~~ ✅. **Stage B7 complete (2026-12-27)** |
 
 **Stage B is done when** `npm run lint`, `npm test` and `npm run build` pass in CI, and a user can log in, stay logged in and log out in a real browser.
+
+**Stage B complete (2026-12-27).** Lint, the unit tests with their coverage gate and the build pass in CI, and the end-to-end tests sign in, reload and sign out in Chromium against the real back end: on CI since TST-01 (`ccbb637`, 6 passed), against the front end's Docker image since OPS-01 (`fd0681c`, passed locally; that commit's CI run not checked here). Next: stage C.
 
 ### Stage C: finish Phase 1
 

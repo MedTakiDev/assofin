@@ -5,9 +5,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | Task | Stage | Commit | Status |
 |---|---|---|---|
 | [CFG-04](#cfg-04-hard-coded-values-from-another-project-and-placeholders) | A1 | `10a38c5`, closed on paper in `09736d5` | ✅ DONE |
-| [HYG-01](#hyg-01-code-hygiene-back-end) | A2 | `6e699df` | 🟡 PARTIAL (back end done) |
+| [HYG-01](#hyg-01-code-hygiene-back-end) | A2 | `6e699df` | 🟡 PARTIAL (back end done); ✅ DONE since 2026-12-27, front end by later issues ([alignment](#aligning-the-review-file-with-the-commits)) |
 | [ARC-02](#arc-02-package-layout-and-architecture-tests) | A2 | `47b3f2e` | ✅ DONE |
-| [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) | A2 | `6d4f8de`, `b61269c` | ✅ back end done; front end in stage B6 |
+| [HYG-01, part 2](#hyg-01-part-2-spotless-formatting-and-line-endings) | A2 | `6d4f8de`, `b61269c` | ✅ back end done; front end in stage B6 (done by FE-01, FE-07, FE-08 and LOG-01: [alignment](#aligning-the-review-file-with-the-commits)) |
 | [PER-02](#per-02-entity-modelling) | A3 | `166271b` | ✅ DONE |
 | [BUG-01 improvements](#bug-01-improvements-auditableentity-instant-times-and-authors) | A3 | `bbbeda6` | ✅ DONE |
 | [ARC-04](#arc-04-user-entity-cleanup-email-and-password-policy) | A3 | `bed3daf` | ✅ DONE |
@@ -27,7 +27,7 @@ This file explains what was done for each completed task, and why. The issue lis
 | [SEC-08](#sec-08-secret-related-logging-and-exposure) | A6 | checked, compose comment | ✅ DONE |
 | [SEC-06](#sec-06-login-and-refresh-limits) | A6 | `25bb7ab` | ✅ DONE |
 | [LOG-01](#log-01-request-id-audit-trail-and-json-logs) | A7 | `1687c1b` | ✅ DONE (back end) |
-| [OPS-01](#ops-01-docker-image-actuator-and-graceful-shutdown) | A7 | `89b6016`, `fb3174a` | ✅ DONE (back end) |
+| [OPS-01](#ops-01-docker-image-actuator-and-graceful-shutdown) | A7 | `89b6016`, `fb3174a` | ✅ DONE (back end); front end below |
 | [TST-01](#tst-01-end-to-end-journey-and-a-coverage-minimum) | A7 | `cb61425` | ✅ DONE (back end) |
 | [FE-09](#fe-09-the-front-end-compiles-again) | B1 | `4eb0b1b` | ✅ DONE |
 | [FE-02](#fe-02-strict-typescript-and-template-checking) | B2 | `0e3452a` | ✅ DONE |
@@ -43,8 +43,10 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-07](#fe-07-three-languages-the-signed-in-shell-page-titles) | B6 | `05ccb50`, `61142d2` | ✅ DONE |
 | [LOG-01 front end](#log-01-front-end-one-logger-request-ids-no-console) | B6 | `5d44610` | ✅ DONE |
 | [TST-01 front end](#tst-01-front-end-real-tests-a-coverage-gate-and-a-browser) | B7 | `ccbb637` | ✅ DONE |
+| [OPS-01 front end](#ops-01-front-end-the-front-ends-docker-image) | B7 | `fd0681c` | ✅ DONE |
+| [Aligning the review file](#aligning-the-review-file-with-the-commits) | — | (docs) | SEC-02 and HYG-01 closed, stale notes updated |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) ✅ → the front-end image (OPS-01). With TST-01's front end, **TST-01 is done**. Then the front-end image (OPS-01) ✅: **stage B7, and with it stage B, is complete** (2026-12-27). Next: stage C, creating accounts (step 1.6). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -3290,3 +3292,98 @@ The coverage minimum sits below today's figures (about 98 % and 96 %), so new co
 - **"An admin creates a user who then signs in"** waits for an endpoint that creates users, in both the back-end and the browser journeys.
 - **The end-to-end tests cover signing in only.** Each new feature should add its own journey.
 - **Chromium only:** Firefox and WebKit would triple the run for a small app with no browser-specific code yet.
+
+---
+
+## OPS-01 front end: the front end's Docker image
+
+> Stage B7 of the plan (section 8), the last step. Done in `fd0681c` (2026-12-27): 13 files, +282 / −20 lines. With it, **OPS-01 is done** (the back end was `89b6016` and `fb3174a`), and **stage B is complete**.
+
+### The problem
+
+The back end had an image since stage A7; the front end had none. To put the app on a server, someone would have had to pick a web server, write its configuration, decide how the browser reaches the API, and guess the security headers. Every one of those choices is easy to get subtly wrong.
+
+### The fix
+
+| Concern | The image |
+|---|---|
+| Build | Node 22.22.3 (the `.nvmrc` version), pinned by digest; `NG_APP_*` as build arguments; `.env` never copied in |
+| Serving | nginx 1.30.6, unprivileged (uid 101, port 8080), pinned by digest; 62 MB |
+| The API | `/api/` forwarded to the back end named by `API_UPSTREAM` at start: one origin for the browser, as the CSRF protection requires |
+| Direct links | Any unknown path gets `index.html`, so the Angular router shows the page (or its 404) |
+| Caching | Files with a content hash kept a year; everything else checked on each use, so a release shows at once; gzip |
+| Security headers | A Content Security Policy, `nosniff`, no framing, referrer, permissions and opener policies; HSTS left to the HTTPS proxy |
+| Health | `/healthz` for the container's `HEALTHCHECK`, independent of the back end |
+
+#### 1. "The same image everywhere"
+
+The back end's address is read when the container starts, not when it is built. The container refuses to start without it, or with a path in it, and says why. The `NG_APP_*` values are different: they are written into the JavaScript, so they are build arguments, and none may ever be a secret.
+
+#### 2. "A strict policy, and a test that it doesn't break the app"
+
+Scripts may only come from the app's own origin. Angular's critical-CSS step adds a small inline script, so it is turned off: the stylesheet loads normally. Styles must also be allowed inline, because Angular and PrimeNG insert them as the app runs. To prove the policy blocks nothing the app needs, every end-to-end test now fails if the page reports a policy violation or an uncaught error. Removing the inline-styles allowance made all six tests fail on their first style.
+
+#### 3. "The port matters"
+
+The first end-to-end run through nginx refused every sign-in with a 403. nginx's `$host` drops the port, so the back end compared the browser's `Origin: http://localhost:18090` with plain `localhost`, decided the request came from another site, and refused it. Keeping the port (`$http_host`) fixed it. Behind HTTPS in production the scheme matters the same way: nginx passes the outer proxy's `X-Forwarded-Proto` on, and the back end must run with `SERVER_FORWARD_HEADERS_STRATEGY=native`, which both READMEs now say.
+
+#### 4. "Tested as it will run"
+
+On CI, the end-to-end job now builds the image, fails if it would run as root, starts it in front of the real back end, and runs the six browser tests against it. The tests check the production build behind nginx, not the development server.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Start checks | No `API_UPSTREAM`, or one with a path: the container stops with a message |
+| User | `nginx`, uid 101 |
+| Headers, caching, gzip | As in the table above, checked with `curl` |
+| Direct link, missing hashed file, back end down | `index.html`; 404; 502 |
+| Health | `healthy` after the start period |
+| End-to-end, against the image | 6 passed, with the policy watch on |
+| Styles not allowed inline | All 6 tests fail with the policy message |
+| `$host` put back | The 4 sign-in tests fail |
+| CI's root check | Accepts the image, refuses a root one |
+
+A LOG-01 test also failed once in a full run: it waited for a real 150 ms delay, and a busy machine pushed it past its 1-second limit. It now sets the delay to 0, and three full runs passed.
+
+### Not done
+
+- **This commit's CI run wasn't checked here:** `gh` was logged out by then.
+- **Publishing the images and deploying them** are OPS-03 and OPS-04.
+- **No HSTS in the image:** the HTTPS proxy in front must send it.
+
+---
+
+## Aligning the review file with the commits
+
+> 2026-12-27, documentation only. Every issue in `issues and resolve prompts-correction.md` was checked against the git history; nothing was removed, only updates appended next to what they update.
+
+### The problem
+
+The review file is updated one issue at a time, as each is closed. Notes written early ("left for later", "still open", "stage B6") stayed as they were after later issues did the work, so the file said less than the code: two issues still showed as partial although nothing was left of them.
+
+### What changed
+
+| Issue | Before | Now |
+|---|---|---|
+| SEC-02 | Partial: the front end's `console` calls remained | Done: LOG-01's front end (`5d44610`) removed them, and ESLint refuses new ones |
+| HYG-01 | Partial: the front-end items remained | Done: each item was finished by a later issue (FE-08, FE-07, FE-01, LOG-01); a table in the sticker says which |
+| OPS-01 | Done for the back end | Done: the front-end image (`fd0681c`) |
+| FE-01 | The missing test file had no commit named | Its follow-up commit, `92e6c17` |
+| FE-07, FE-09, ERR-01, ARC-02, FE-05, OPS-02, SEC-08, CFG-04 | Notes pointing to later work | Each note now says where that work was done |
+| TST-01 | Logout's 200 "waits for stage B" | Stage B is done and logout still answers 200: marked **decision pending**, with a ready prompt for the change |
+| Section 8 | B5, B6 and B7 without a completion mark | Each marked complete, and **stage B complete** |
+
+Totals: 52 done · 0 partial · 4 open · 2 obsolete · 1 deferred (before: 50 done, 2 partial).
+
+### How it was checked
+
+- Every commit that names an issue was looked up in the file by its hash: only two were missing (`fd0681c` and `92e6c17`).
+- Every "left for later", "still open" or stage reference was read in context and checked against the code.
+- A script compared the file before and after: of the 26 lines touched, each keeps its old text, with additions; only three status labels changed, each keeping its history ("partial until then", "Back end (date)").
+
+### Still open
+
+- **Logout's status code** (200 or 204): a decision, not a defect.
+- **ERR-01's first note** (errors raised before Spring MVC get Spring Boot's body) was not rechecked.
