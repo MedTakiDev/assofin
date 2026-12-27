@@ -39,8 +39,10 @@ This file explains what was done for each completed task, and why. The issue lis
 | [FE-05](#fe-05-a-committed-api-contract-and-types-generated-from-it) | B4 | `225d4fe`, `d380204` | ✅ DONE |
 | [FE-01](#fe-01-no-more-login-loop-one-session-state) | B5 | `929696b` | ✅ DONE |
 | [AUTH-01 front end](#auth-01-front-end-silent-session-refresh) | B5 | `70bb605` | ✅ DONE |
+| [FE-04](#fe-04-guards-that-work-and-bring-you-back) | B5 | `8266daa` | ✅ DONE |
+| [FE-07](#fe-07-three-languages-the-signed-in-shell-page-titles) | B6 | `05ccb50`, `61142d2` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04. The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -3056,3 +3058,116 @@ A new interceptor, between the error interceptor and the timeout. It sees the 40
 
 - **Not watched through a real 15-minute expiry** in a browser against the running back end.
 - **Revoking sessions on a password change** (AUTH-01 step 8) still waits for a feature that changes passwords.
+
+---
+
+## FE-04: guards that work, and bring you back
+
+> Stage B5 of the plan (section 8), the last step. Done in `8266daa` (2026-12-27): 29 files, +669 / −95 lines. With it, **stage B5 is complete**.
+
+### The problem
+
+The page guards pointed to pages that didn't exist (`/dashboard`, `/login`). The guard meant for the sign-in page was on no route, so a signed-in user could still open it. The permission guard added `:read` to a word, and on a direct link it refused a user who had the permission, because it decided before the session was known. A mistyped address became a session check, and after signing in you always landed on the home page, not on the page you had asked for.
+
+### The fix
+
+| Situation | Now |
+|---|---|
+| A signed-out visitor opens `/roles/3?tab=x` | Sign-in page, then back to `/roles/3?tab=x` |
+| A crafted link `…/auth?returnUrl=https://evil.example` | Ignored after signing in: home page instead |
+| A signed-in user opens the sign-in page | Sent to the home page |
+| A page needing `role:read`, opened directly | Waits for the session, then opens (or the 403 page) |
+| A route that forgot to list its permissions | Refused: a mistake must not open a page |
+| A mistyped address | The 404 page, inside the app (signed-out visitors sign in first, so the list of pages isn't revealed) |
+| A button only some users may use | `*appHasPermission="'role:create'"` hides it from the others |
+
+#### "Only our own pages after signing in"
+
+The page to come back to is in the address bar, so anyone can write it. Following it blindly would let a link send a user to another site right after they sign in (an open redirect). Only one of the app's own paths is accepted: a single leading `/`, not `//` or `/\` (which browsers read as another site), and not the sign-in page itself.
+
+#### "Permissions are declared on the route, typed"
+
+A page states what it needs, `data: requirePermissions('role:read')`, using the API's own list of permissions, so a misspelt one doesn't compile.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Front end | Lint, format and contract checks, 130 tests (96 before) and the build pass |
+| The app's real routes with the real login page | Direct link → sign in → back to it; sign-in page while signed in → home; 403; 404 |
+| `returnUrl` accepting `//evil.example` | 2 tests fail |
+| Login ignoring `returnUrl` | 2 tests fail |
+| The sign-in guard taken off its route | A test fails |
+| A route without permissions opening | 3 tests fail |
+| Deciding before the session is known (the old bug) | 2 tests fail |
+| The directive treating "all" as "any" | A test fails |
+| Typos redirected home again | 2 tests fail |
+
+### Not done
+
+- **Not checked in a real browser.**
+
+---
+
+## FE-07: three languages, the signed-in shell, page titles
+
+> Stage B6 of the plan (section 8), the first step. Done in `05ccb50` (54 files, +1049 / −115) and `61142d2` (10 files, +352), 2026-12-27. The second commit adds files the first one missed: on its own, `05ccb50` doesn't compile. Its CI run was cancelled by the second push, and front-end CI passed on `61142d2`.
+
+### The problem
+
+The app had placeholders where an application needs its basics: empty translation files and no translation library, a signed-in page that said "main-layout works!", no way to sign out, no page titles, and a favicon that didn't exist.
+
+### The fix
+
+| Before | Now |
+|---|---|
+| English only, texts written in templates and code | English, French and Arabic; every text in `public/i18n/` |
+| — | Arabic is laid out right to left |
+| "main-layout works!" | A header with the user's name, the language and **Sign out**, and a navigation |
+| Every tab titled "Assofin" | "Home · Assofin", "Accueil · Assofin", … |
+| A favicon that didn't exist | An SVG favicon |
+
+#### 1. "The right language from the first second"
+
+The app starts in the language chosen last time, else the browser's, else English. It loads that file before showing anything, so a message never appears as a raw key, even an error at start-up. English is loaded with it, as the fallback for any text a language lacks. Only the language code is remembered, never anything personal.
+
+#### 2. "Right to left is the same page, mirrored"
+
+Choosing Arabic sets `dir="rtl"` on the page. The new styles say "start" and "end" instead of "left" and "right", so the same rules work in both directions.
+
+#### 3. "Errors are translated when they are shown"
+
+An error message is a key until it is displayed, so it appears in the current language. On the login page the error is kept as the problem itself, so switching language while it's shown translates it too. Texts written by the API (a conflict's detail) stay in English for now.
+
+#### 4. "The navigation follows the permissions"
+
+The menu is a list of entries, each with the permissions it needs. A user only sees the links they may open, and the list updates when the session changes. A new feature adds its entry with the same permissions as its route.
+
+#### 5. "The translation files can't drift apart"
+
+A test reads the three files and fails if one lacks a key, has an empty text, or loses a `{{placeholder}}`. Adding a text to English without French and Arabic fails CI.
+
+#### 6. "The logger is LOG-01's"
+
+The prompt's logger step is the next issue, LOG-01, which has the detailed design. Doing it here would have done it twice.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Front end | Lint, format and contract checks, 157 tests (130 before), the build, `npm ci` with npm 10 |
+| A clean copy of `61142d2` | Every front-end CI step passes; CI passed on GitHub |
+| The real start, through the app's HTTP setup | The language file comes from `/i18n/`, without cookies, before the app starts |
+| Arabic left to right | 2 tests fail |
+| A key missing in `fr.json` | 3 tests fail |
+| Titles not updated on a language change | A test fails |
+| The navigation not filtered by permission | A test fails |
+
+One check corrected me: I had claimed a circular dependency in the error interceptor. Putting the old code back broke nothing, so it didn't exist; the comment now says what is true.
+
+### Not done
+
+- **The screens weren't checked in a browser**, Arabic in particular.
+- **The French and Arabic texts weren't reviewed by a native speaker.** Arabic plurals are only partly right ("{{minutes}} دقائق" fits 3 to 10).
+- **The bundle grew** from 548 to 571 kB; the 500 kB budget was already exceeded (a known follow-up).
+- **The logger:** LOG-01, next.

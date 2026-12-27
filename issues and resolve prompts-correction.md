@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 48 done · 3 partial · 5 open · 2 obsolete · 1 deferred (updated 2026-12-27: AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 50 done · 2 partial · 4 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -78,10 +78,10 @@
 | [FE-01](#fe-01) | ✅ DONE | `929696b`: `login()` loads the profile before emitting (no more loop); `checkSession()` never errors, remembers only a 401, shares one request; `logout()` clears in `finalize`; `MainLayout` leaves on session end. 85 front-end tests. |
 | [FE-02](#fe-02) | ✅ DONE | `0e3452a`: `strict`, `noUncheckedIndexedAccess`, `strictTemplates`, `strictStandalone`, extended diagnostics as errors; no `any` left; `ApiProblem.requestId`. The code was already strict-clean; probes confirmed each flag. |
 | [FE-03](#fe-03) | ✅ DONE | `da60ed9`: `errorInterceptor` rethrows an `ApiProblem` for every failure; toasts only for 0, 401 (when signed in), 403, 408, 429, 5xx; `SKIP_GLOBAL_ERROR` (login); one inline login message; texts keyed by code. 71 front-end tests. i18n of the texts in FE-07. |
-| [FE-04](#fe-04) | ⬜ OPEN | Still open. |
+| [FE-04](#fe-04) | ✅ DONE | `8266daa`: `APP_PATHS`, `guestGuard` on `/auth`, `authGuard` with a checked `returnUrl` (no open redirect), `permissionGuard` from typed route data, home/403/404 pages, `*appHasPermission`. 130 front-end tests. |
 | [FE-05](#fe-05) | ✅ DONE | `225d4fe`, `d380204`: contract committed at `docs/api/openapi.json` and guarded by `OpenApiContractTest`; front-end types generated from it (`generate:api`/`check:api`, CI); public schema names, `@PermissionValues`, real status codes. 400 back-end tests, 75 front-end. |
 | [FE-06](#fe-06) | ✅ DONE | `7e563b3`: `joinApiUrl`, `patch()`, `API_PATH`, validated config, `API_INTERCEPTORS` (credentials → error → timeout), dev proxy (same origin). 21 new tests. |
-| [FE-07](#fe-07) | 🟡 PARTIAL | Signup removed. i18n, layout and logger remain. |
+| [FE-07](#fe-07) | ✅ DONE | `05ccb50` + `61142d2`: English, French, Arabic (RTL) with Transloco; the signed-in shell (user, sign-out, navigation by permission); translated page titles; favicon. Logger left to [LOG-01](#log-01). 157 front-end tests. |
 | [FE-08](#fe-08) | ✅ DONE | `52c543b`: angular-eslint (a11y, `no-console`, `no-explicit-any`), Prettier scripts and a one-time format, husky + lint-staged, project README, focus after navigation, live login error. `test:ci` waits for the specs (B7). |
 | [FE-09](#fe-09) | ✅ DONE | `4eb0b1b`: `ng build` passes again (imports restored, nested form removed). `ng test` still fails on CLI stubs (TST-01, B7). Inline login error and input icons left as found. |
 | [AUTH-01](#auth-01) | ✅ DONE | Back end `db3bf4e` + corrections `6662806`: rotated refresh tokens in Redis, losing tab 204, honest logout 503 (AUTH-02 replaced the token format). Front end `70bb605`: silent refresh on 401, one shared refresh, one retry, a 503/429 refresh is not a sign-out. 96 front-end tests. |
@@ -2281,7 +2281,19 @@ Rework frontend error handling:
 <a id="fe-04"></a>
 ### FE-04 🟠 Guards are broken or inverted
 
-> **⬜ OPEN** · Still open.
+> **✅ DONE** (2026-12-27) · Commit `8266daa` (29 files, +669 / −95). Explained in `realized tasks explanation.md`. Completes stage B5.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1. Paths in one place | ✅ `core/routing/app-paths.ts`: `APP_PATHS` (`/auth`, `/`, `/403`; not `APP_ROUTES`, to avoid confusion with `routes`). `safeReturnUrl` accepts only the app's own paths: not `https://…`, `//…`, `/\…`, nor `/auth` itself (a loop) |
+> | 2. `guestGuard` | ✅ Replaces `reverseAuthGuard` (deleted), a `CanMatchFn` on `auth`: signed in → home |
+> | 3. `authGuard` + `returnUrl` | ✅ Visitors go to `/auth?returnUrl=…` (query and fragment kept, from the navigation in progress); the login page goes back there. `MainLayout` keeps the page too when the session ends |
+> | 4. `permissionGuard` | ✅ Reads `requirePermissions(...)` / `requireAnyPermission(...)` from route data, typed against the API's `Permission` list. Waits for `checkSession()` (a direct link works). Signed out → `/auth`, missing → `/403`, no permissions declared → refused. `AuthService.hasAllPermissions` added |
+> | 5. Pages | ✅ Home, 403 and 404, lazily loaded. The 404 replaces the `**` → `''` redirect, inside the signed-in shell: a signed-out visitor signs in first, so the list of pages isn't revealed |
+> | 6. `*hasPermission` | ✅ `*appHasPermission` (ESLint's `app` prefix): one or several permissions, all or `match: 'any'`, follows the session |
+> | 7. Tests | ✅ The app's real routes with the real login page (direct link → sign in → back to it; `/auth` signed in → home; 403; typo → 404), each guard, the directive, `safeReturnUrl` (10 refused cases), login with `returnUrl` (two open-redirect attempts). `signInAs()` fixture |
+>
+> **Verified:** lint, format check, `check:api`, **130 tests** (96 before), build. **Mutations,** each reverted: `returnUrl` accepting `//evil.example` → 2 fail; login ignoring `returnUrl` → 2; `guestGuard` off the route → 1; a route without permissions opening → 3; not waiting for the session (the old deep-link bug) → 2; directive "all" as "any" → 1; typos redirected home → 2. Not checked in a browser.
 
 **Where:** `reverse-auth-guard.ts`, `permission-guard.ts`, `app.routes.ts`.
 **Problem:** `reverseAuthGuard` redirects **unauthenticated** users to `/dashboard` in its `catchError` (inverted). It isn't applied to `/auth`, and `/dashboard` doesn't exist. `permissionGuard` redirects to `/login` (the route is `/auth`), skips `checkSession()` when not initialized (so on a deep link `currentUser` is still null → denied), and hard-codes the `:read` suffix. The wildcard redirect `**` → `''` turns every typo into an auth check.
@@ -2403,7 +2415,21 @@ Fix src/app/core/services/api.service.ts:
 <a id="fe-07"></a>
 ### FE-07 🟡 Incomplete or placeholder features
 
-> **🟡 PARTIAL** · Signup removed. i18n, layout and logger remain.
+> **✅ DONE** (2026-12-27) · Commits `05ccb50` (54 files, +1049 / −115) and `61142d2` (10 files, +352: the files the first one missed; the CI run of `05ccb50` was cancelled by the second push, so no broken state reached CI). Explained in `realized tasks explanation.md`. First step of stage B6.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 1-2. Signup, activation | ➖ Obsolete: signup removed |
+> | 3. i18n | ✅ `@jsverse/transloco` 8.4. `public/i18n/{en,fr,ar}.json`: 43 keys each (errors and toasts, login form, pages, header, titles). Starting language: last choice (only the code, in `localStorage`), else the browser's, else English; loaded before the app is shown, with English as fallback. `LanguageService` sets `<html lang dir>`; Arabic is `rtl`, new CSS uses logical properties. Switcher on the sign-in page and in the header. Error texts are keys (`userMessage(problem, t)`); the login error is translated again on a language change. API `detail` texts stay in the API's language |
+> | 4. LoggerService | ⏩ Left to [LOG-01](#log-01) (front end), next in B6, which has the detailed design. `LoggerService` now uses `@Injectable({ providedIn: 'root' })`; the misleading "Corrected from @Service()" comment removed |
+> | 5. MainLayout | ✅ Header: app name, switcher, "Signed in as <name>" (email without a name), Sign out (`logout()`, the FE-01 effect navigates). Navigation from the `NAV_ITEMS` token, each entry with its permissions, filtered with `hasAllPermissions` and following the session |
+> | 6. Image, title, favicon | ✅ The image existed already. `TranslatedTitleStrategy`: a route's `title` is a key, shown as "Home · Assofin", translated again on a language change. SVG favicon (`favicon.ico` was referenced but missing) |
+>
+> **Also:** the password show/hide icon is a real button (keyboard, screen readers); the dead "or forget password" link removed (no reset exists).
+>
+> **Tests:** 27 new: the three files keep the same keys, none empty, the same `{{placeholders}}`; every problem code has a text; the language rules; RTL; titles; the switcher; the shell; the real start through the app's interceptors. `provideTestI18n()` loads the real files, so the specs check the English texts users see. **Verified:** lint, format check, `check:api`, **157 tests** (130 before), build, `npm ci` with npm 10; a clean copy of `61142d2` passes all of it, and front-end CI passed on GitHub. **Mutations,** each reverted: Arabic left to right → 2 fail; a key missing in `fr.json` → 3; titles not updated → 1; navigation not filtered → 1. A fifth showed a wrong claim of mine: a "circular dependency" in `errorInterceptor` doesn't exist (the errors came from specs missing Transloco); the comment was corrected.
+>
+> **Not checked:** the screens in a browser (Arabic RTL in particular); the French and Arabic wording was written without a native review (Arabic plurals: "{{minutes}} دقائق" is right for 3 to 10 only). Initial bundle 548 → 571 kB (500 kB budget, a known follow-up).
 
 **Correction:**
 - Steps 1 and 2 no longer apply.
@@ -2962,8 +2988,8 @@ release rolls back by itself.
 | B2 | Strict tooling and same-origin dev | ~~[FE-02](#fe-02)~~ ✅, ~~[FE-08](#fe-08)~~ ✅, ~~[FE-06](#fe-06)~~ ✅, ~~CI for the front end ([OPS-02](#ops-02))~~ ✅. **Stage B2 complete (2026-12-26)** |
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
 | B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, ~~[FE-05](#fe-05)~~ ✅. **Stage B4 complete (2026-12-27)** |
-| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, ~~[AUTH-01](#auth-01) (silent refresh)~~ ✅, [FE-04](#fe-04) |
-| B6 | Application shell | [FE-07](#fe-07), [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
+| B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, ~~[AUTH-01](#auth-01) (silent refresh)~~ ✅, ~~[FE-04](#fe-04)~~ ✅ |
+| B6 | Application shell | ~~[FE-07](#fe-07)~~ ✅, [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
 | B7 | Tested | [TST-01](#tst-01) (front end), the front-end image from [OPS-01](#ops-01) |
 
 **Stage B is done when** `npm run lint`, `npm test` and `npm run build` pass in CI, and a user can log in, stay logged in and log out in a real browser.
