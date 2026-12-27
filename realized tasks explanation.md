@@ -41,8 +41,9 @@ This file explains what was done for each completed task, and why. The issue lis
 | [AUTH-01 front end](#auth-01-front-end-silent-session-refresh) | B5 | `70bb605` | ✅ DONE |
 | [FE-04](#fe-04-guards-that-work-and-bring-you-back) | B5 | `8266daa` | ✅ DONE |
 | [FE-07](#fe-07-three-languages-the-signed-in-shell-page-titles) | B6 | `05ccb50`, `61142d2` | ✅ DONE |
+| [LOG-01 front end](#log-01-front-end-one-logger-request-ids-no-console) | B6 | `5d44610` | ✅ DONE |
 
-With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
+With HYG-01 part 2, **stage A2 is complete**. With PER-04, **stage A3 (persistence) is complete** (2026-12-23). Its order was changed on 2026-12-15 to: PER-02 ✅ → BUG-01 improvements ✅ → ARC-04 ✅ → PER-01 (Flyway) ✅ → PER-04 ✅. With ERR-01, **stage A4 (one error contract) is complete** (2026-12-23): BUG-11 ✅ → ERR-01 ✅. With PER-03, **stage A5 (extensible authorization) is complete** (2026-12-24): ARC-01 ✅ → BUG-09 ✅ → BUG-10 ✅ → PER-03 ✅. Stage A6 (hardened authentication) has started (2026-12-24): BUG-04 ✅ → BUG-05 ✅ → SEC-09 ✅ → AUTH-01 ✅ (back end) → AUTH-02 ✅ → SEC-08 ✅ → SEC-06 ✅. **Stage A6 is complete** (2026-12-26). Stage A7: LOG-01 ✅ (back end) → OPS-01 ✅ (back end) → TST-01 ✅ (back end). **Stage A7 is complete, and with it the back-end plan** (2026-12-26); Front end: **stage B1 is complete** with FE-09 (2026-12-26); stage B2: FE-02 ✅ → FE-08 ✅ → FE-06 ✅ → OPS-02 ✅. **Stage B2 is complete** (2026-12-26). **Stage B3 is complete** with SEC-07 (2026-12-26). Stage B4: FE-03 ✅ → FE-05 ✅. **Stage B4 is complete** (2026-12-27). Stage B5: FE-01 ✅ → AUTH-01 (silent refresh) ✅ → FE-04 ✅. **Stage B5 is complete** (2026-12-27). Stage B6: FE-07 ✅ → LOG-01 (front end) ✅. **Stage B6 is complete** (2026-12-27), and LOG-01 with it. Stage B7: TST-01 (front end) → the front-end image (OPS-01). The reason is in the [PER-02 section](#what-comes-next-and-why-the-order-changed).
 
 ---
 
@@ -3171,3 +3172,64 @@ One check corrected me: I had claimed a circular dependency in the error interce
 - **The French and Arabic texts weren't reviewed by a native speaker.** Arabic plurals are only partly right ("{{minutes}} دقائق" fits 3 to 10).
 - **The bundle grew** from 548 to 571 kB; the 500 kB budget was already exceeded (a known follow-up).
 - **The logger:** LOG-01, next.
+
+---
+
+## LOG-01 front end: one logger, request ids, no console
+
+> Stage B6 of the plan (section 8), the last step. Done in `5d44610` (2026-12-27): 32 files, +855 / −52 lines. With it, **LOG-01 is done** (the back end was `1687c1b`) and **stage B6 is complete**.
+
+### The problem
+
+The back end logs every request with an id and keeps an audit trail. The front end had an empty `LoggerService` and nothing else. A failed API call or a crash in a screen left no trace anyone could use, and a user reporting a problem had no way to point at the server's log lines for it.
+
+### The fix
+
+| Before | Now |
+|---|---|
+| An empty `LoggerService` | One logger, with levels and destinations ("sinks"), the console by default |
+| A failed API call: a toast, nothing logged | One line per failure: method, path, status, code, request id |
+| An error in a screen: Angular's default console message | Logged by `GlobalErrorHandler`, with its stack |
+| No link between the browser and the server's logs | Every API call sends an `X-Request-Id`; the back end's lines for it carry the same id |
+| `console.*` allowed only by a promise | ESLint refuses it everywhere except the console sink and the failed-start line in `main.ts` |
+
+#### 1. "Log the few fields that help, never what the user typed"
+
+A failed call is logged with its method, its path **without the query** (a search may contain an email), its status, its code and its request id. Never a body: a login error's request holds a password. Whatever else is passed to the logger is cleaned first: a key named like a password, token, secret, authorization or cookie is removed at any depth.
+
+#### 2. "The right amount in production"
+
+`NG_APP_LOG_LEVEL` chooses the least severe level shown: everything in development, warnings and errors in a production build. A wrong value stops the start with a message naming the variable, like the other settings. A 401 is logged as information, not a warning: it's how a session ends, and every first visit while signed out gets one.
+
+#### 3. "Logging never breaks the app"
+
+A destination that fails is ignored and the others still get the entry. The global error handler never throws. Destinations are pluggable: sending errors to Sentry or to the server later is one more provider, and no call site changes.
+
+#### 4. "One id from the browser to the server"
+
+Each API call gets a random id, in the format the back end keeps. A retry after a session refresh keeps it, since it is the same call. Browsers that lack `crypto.randomUUID` (plain HTTP outside localhost) get the same format another way.
+
+#### 5. "A gap found on the back end"
+
+The back end's CORS rules didn't list `X-Request-Id` among the headers a browser may send. On the same origin, the recommended setup, that doesn't matter; with the API on another origin, every call would have been blocked. It is now allowed, and the CORS test sends it.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Front end | Lint, format and contract checks, 197 tests (157 before), coverage about 96 %, the build |
+| Back end | `clean verify`, 401 tests |
+| Console calls left | The console sink and `main.ts` only; a second one in `main.ts` fails lint |
+| No request-id interceptor | 6 tests fail |
+| Sensitive keys kept | 2 tests fail |
+| The error text and the query logged | 2 tests fail |
+| The level ignored | 5 tests fail |
+| A failing destination not caught | A test fails |
+| The error handler not installed | 3 tests fail |
+| `console.log` in a component | Lint fails |
+| `X-Request-Id` taken out of the CORS headers | The back end's CORS test fails |
+
+### Not done
+
+- **Not checked in a real browser:** the id reaching the back end's log lines. Each side is tested on its own.
+- **No remote destination yet:** errors stay in the user's browser console. The sinks make one easy to add when the project picks a service.

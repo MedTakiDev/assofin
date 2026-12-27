@@ -13,7 +13,7 @@
 
 **Stickers:** ✅ DONE · 🟡 PARTIAL (the main problem is fixed, work remains) · ⬜ OPEN · 🗑️ OBSOLETE (no longer applies) · ⏸️ DEFERRED (applies only if a feature returns) · ✏️ corrected prompt
 
-**Totals:** 50 done · 2 partial · 4 open · 2 obsolete · 1 deferred (updated 2026-12-27: FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
+**Totals:** 50 done · 2 partial · 4 open · 2 obsolete · 1 deferred (updated 2026-12-27: LOG-01 front end done, so LOG-01 is fully done and stage B6 complete; FE-07 done, stage B6 started; FE-04 done, stage B5 complete; AUTH-01 front end done, so AUTH-01 is fully done; FE-01 done, stage B5 started; FE-05 done, stage B4 complete; FE-03 done, stage B4 started; 2026-12-26: SEC-07 done, stage B3 complete; OPS-02 done, stage B2 complete; FE-06 done, SEC-07 unblocked; FE-08 done; FE-02 done; FE-09 done, stage B1 complete; TST-01 done (back end), stage A7 and the back-end plan complete; OPS-01 done (back end); LOG-01 done (back end); SEC-06 done, stage A6 complete; SEC-08 done, AUTH-02 done, AUTH-01 done (back end); 2026-12-25: AUTH-01 partial, AUTH-02 added; SEC-09 done, BUG-05 done; 2026-12-24: BUG-04 done, stage A6 started; PER-03 done, stage A5 complete; BUG-10 done, BUG-09 done; ARC-01 done, stage A5 started; 2026-12-23: ERR-01 done, stage A4 complete; BUG-11 done, PER-04 done, stage A3 complete; 2026-12-15: PER-01 done, ARC-04 done, BUG-01 improvements done, PER-02 done, ARC-02 done, HYG-01 back end done including Spotless; 2026-11-08: CFG-03 and CFG-04 done, OPS-01 partial, new issues OPS-02, OPS-03 and OPS-04 added; 2026-11-07 for CFG-01, CFG-02 and CFG-05)
 
 > **Order of work changed:** back end first, then front end, and Phase 1 is finished last. **Follow [section 8](#8-current-plan-back-end-first-feature-freeze)**, not section 5 or section 7.
 
@@ -72,7 +72,7 @@
 | [CFG-04](#cfg-04) | ✅ DONE | `10a38c5`. Mail copy, subjects and `FRONTEND_BASE_URL` handed over to BUG-06. |
 | [CFG-05](#cfg-05) | ✅ DONE | `60afa07`. Coverage threshold to TST-01, Spotless binding to HYG-01. |
 | [OPS-01](#ops-01) | ✅ DONE (back end) | CI in `89b6016`; the rest in `fb3174a`: back-end image (digest-pinned, non-root, healthcheck) built by CI, Actuator on port 8081 with its own security chain, graceful shutdown, Hikari limits, OpenAPI metadata, README. Front-end image in B7, front-end CI in OPS-02. |
-| [LOG-01](#log-01) | ✅ DONE (back end) | `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end (steps 9-14) in stage B6. |
+| [LOG-01](#log-01) | ✅ DONE | Back end `1687c1b`: request id everywhere, `AUDIT` trail from security events, ECS JSON in production, password-free DTOs, ArchUnit + Checkstyle print bans. Front end `5d44610`: `LoggerService` with sinks and cleaned data, `X-Request-Id` on every API call, every failed call and uncaught error logged, no `console.*` outside the sink and `main.ts`. |
 | [TST-01](#tst-01) | ✅ DONE (back end) | `cb61425`: end-to-end `UserJourneyTest` (real server, browser-like cookie jar) and a JaCoCo minimum in `verify` (90 % lines, 75 % branches). 383 tests, 95.9 % / 80.8 % covered. Front end (steps 6, 7) in stage B7. |
 | [HYG-01](#hyg-01) | 🟡 PARTIAL | Back end done: `6e699df` (dead code, `assert`, login returns 200), `6d4f8de` + `b61269c` (Spotless check in `verify`, `.gitattributes`). Front end remains (stage B6). |
 | [FE-01](#fe-01) | ✅ DONE | `929696b`: `login()` loads the profile before emitting (no more loop); `checkSession()` never errors, remembers only a 401, shares one request; `logout()` clears in `finalize`; `MainLayout` leaves on session end. 85 front-end tests. |
@@ -1880,7 +1880,7 @@ Add the operational baseline expected from an enterprise boilerplate:
 <a id="log-01"></a>
 ### LOG-01 🟠 No logging strategy: backend logging, frontend logging, audit trail and regression guardrails
 
-> **✅ DONE (back end)** (2026-12-26) · `1687c1b` (36 files, +1044 / −37; the two planned commits made as one). Stage A7. Full build: **376 tests** pass (349 before + 27), then Checkstyle and formatting. Explained in `realized tasks explanation.md`. Front end (steps 9-14) stays open for stage B6.
+> **✅ DONE** · Back end (2026-12-26) · `1687c1b` (36 files, +1044 / −37; the two planned commits made as one). Stage A7. Full build: **376 tests** pass (349 before + 27), then Checkstyle and formatting. Explained in `realized tasks explanation.md`. Front end (2026-12-27): `5d44610`, see the second table below. Completes stage B6.
 >
 > | Prompt step | Result |
 > |---|---|
@@ -1901,6 +1901,20 @@ Add the operational baseline expected from an enterprise boilerplate:
 >
 > **Corrections below are now history:** the review's "Where" facts (no logger, prints in the controller, `infrastructure/` packages) were already outdated; the code lives under `shared/logging`.
 >
+> **Front end** (2026-12-27) · `5d44610` (32 files, +855 / −52, one small back-end change included). Explained in `realized tasks explanation.md`.
+>
+> | Prompt step | Result |
+> |---|---|
+> | 9. ESLint | ✅ Already there since [FE-08](#fe-08) (`ng lint`, `no-console: error`) |
+> | 10. LoggerService | ✅ Moved to `core/logging/`, the empty placeholder in `core/services/` deleted. `debug < info < warn < error`, plus `off`. The minimum from `NG_APP_LOG_LEVEL`, checked by `buildAppConfig` like the other variables (empty: `debug` in development, `warn` in a production build). Entry: level, message, context, ISO timestamp, `requestId`, data. `LOG_SINKS` multi token, `ConsoleLogSink` provided by `provideLogging()`; a sink that throws is caught. Specs without sinks log nothing, so test output stays clean. `sanitizeLogData`: keys matching `/password\|token\|secret\|authorization\|cookie/i` replaced by `[removed]` at any depth (not mutated), strings cut at 1,000 characters (stacks 4,000), cycles and depth over 5 stopped, an `Error` keeps name, message and stack, an `HttpErrorResponse` only status and path |
+> | 11. Global error handling | ✅ `GlobalErrorHandler` replaces Angular's `ErrorHandler`; `provideBrowserGlobalErrorListeners()` kept, so window errors and unhandled rejections reach it too. `correlationInterceptor`, first in the chain: `X-Request-Id` on API calls only, kept if already set and on the retry after a refresh; `crypto.randomUUID()` with a `getRandomValues` fallback (insecure contexts). The error interceptor logs each failure once, `SKIP_GLOBAL_ERROR` or not: method, path without query, status, code, request id (body, else response header, else the one sent). 5xx and 0 → error, **401 → info** (deviation: every signed-out first visit gets one), other 4xx → warn |
+> | 12. Replace console usage | ✅ The calls in `api.service.ts` and `login-page.ts` were already gone (SEC-02, FE-03). `main.ts` keeps its one `console.error`, reason on the disable comment |
+> | 13. ESLint guardrail | ✅ Inline disables instead of an override: the whole sink file (with its reason), the one line in `main.ts`, so another `console` in `main.ts` still fails lint (tried) |
+> | 14. Tests | ✅ 40 new: levels, entries, sinks, cleaning, the console sink, the error handler (a click handler that throws), request ids, the interceptor through the real HTTP setup, the log lines |
+>
+> **Found while doing it:** the back end's CORS didn't allow `X-Request-Id` as a request header, so with the API on another origin the browser would have blocked every API call. Added to `CorsProperties`' default allowed headers; `CorsPolicyTest`'s preflight sends it (fails without it, tried).
+>
+> **Verified:** lint, format check, `check:api`, **197 front-end tests** (157 before), coverage about 96 %, the build; only the sink and `main.ts` use `console`. Back end `clean verify`, **401 tests**. **Mutations,** each reverted: no correlation interceptor → 6 fail; sensitive keys kept → 2; error text and query logged → 2; level ignored → 5; a throwing sink not caught → 1; no error handler installed → 3; `console.log` in a component → lint fails. **Not checked:** in a real browser, the request id reaching the back end's log lines (each side tested on its own).
 
 **Correction:**
 - "`GlobalExceptionHandler`... leave no trace at all" is **out of date**: it logs `ERROR` with an `errorId` since `a997a15`. Step 4 becomes smaller: replace the local `errorId` with `MDC.get("requestId")`.
@@ -2989,7 +3003,7 @@ release rolls back by itself.
 | B3 | CSRF, now that the proxy exists | ~~[SEC-07](#sec-07)~~ ✅. **Stage B3 complete (2026-12-26)** |
 | B4 | Error and API contract | ~~[FE-03](#fe-03)~~ ✅, ~~[FE-05](#fe-05)~~ ✅. **Stage B4 complete (2026-12-27)** |
 | B5 | Authentication state | ~~[FE-01](#fe-01)~~ ✅, ~~[AUTH-01](#auth-01) (silent refresh)~~ ✅, ~~[FE-04](#fe-04)~~ ✅ |
-| B6 | Application shell | ~~[FE-07](#fe-07)~~ ✅, [LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02)) |
+| B6 | Application shell | ~~[FE-07](#fe-07)~~ ✅, ~~[LOG-01](#log-01) (front end, removes the last `console.*` calls from [SEC-02](#sec-02))~~ ✅ |
 | B7 | Tested | [TST-01](#tst-01) (front end), the front-end image from [OPS-01](#ops-01) |
 
 **Stage B is done when** `npm run lint`, `npm test` and `npm run build` pass in CI, and a user can log in, stay logged in and log out in a real browser.
