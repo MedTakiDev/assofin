@@ -23,7 +23,7 @@
         <logback.version>1.6.6</logback.version>
         <!-- Versions Spring Boot does not manage. Everything else comes from the parent BOM. -->
         <jjwt.version>0.13.0</jjwt.version>
-        <springdoc.version>3.1.1</springdoc.version>
+        <springdoc.version>3.3.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
         <jacoco.minimum.lines>0.90</jacoco.minimum.lines>
         <jacoco.minimum.branches>0.75</jacoco.minimum.branches>
